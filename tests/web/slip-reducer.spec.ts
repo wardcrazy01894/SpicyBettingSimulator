@@ -293,7 +293,9 @@ describe('slipReducer', () => {
   it('a one-leg STRAIGHT plus the other side of its market becomes a two-leg teaser, with a notice', () => {
     for (const [market, first, second] of [
       ['spread', 'home', 'away'],
+      ['spread', 'away', 'home'],
       ['total', 'over', 'under'],
+      ['total', 'under', 'over'],
     ] as const) {
       let state = slipReducer(start(), {
         type: 'TOGGLE_LEG',
@@ -310,6 +312,32 @@ describe('slipReducer', () => {
       expect(state.slip.legs.map((l) => l.side)).toEqual([first, second]);
       expect(state.notice).toBe(middleStartedNotice());
     }
+  });
+
+  it('the shortcut works while EDITING a one-leg straight, and cancelling the edit restores the draft', () => {
+    const draft = slipReducer(start(), {
+      type: 'TOGGLE_LEG',
+      leg: leg('g9', 'total', 'over'),
+      maxLegs: MAX_LEGS,
+    });
+    let state = slipReducer(draft, {
+      type: 'START_EDIT',
+      betId: 'bet-1',
+      mode: 'straight',
+      legs: [leg('g1', 'spread', 'home')],
+      stakeCents: 500,
+    });
+    state = slipReducer(state, {
+      type: 'TOGGLE_LEG',
+      leg: leg('g1', 'spread', 'away'),
+      maxLegs: MAX_LEGS,
+    });
+    expect(state.editingBetId).toBe('bet-1');
+    expect(state.slip.mode).toBe('teaser');
+    expect(state.slip.legs).toHaveLength(2);
+    const ended = slipReducer(state, { type: 'END_EDIT' });
+    expect(ended.slip).toBe(draft.slip);
+    expect(ended.notice).toBeNull();
   });
 
   it('the shortcut is for teasable legs only: a moneyline, or a league with no teasers, still swaps', () => {
