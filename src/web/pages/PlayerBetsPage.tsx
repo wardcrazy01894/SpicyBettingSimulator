@@ -296,7 +296,11 @@ export function PlayerBetsPage(): ReactElement {
         {session.user?.isAdmin === true && !isMe && (
           <details className="admin-refill-details">
             <summary className="muted">Admin: refill this account</summary>
-            <AdminRefillForm userId={userId} username={row?.username ?? null} />
+            <AdminRefillForm
+              userId={userId}
+              username={row?.username ?? null}
+              bustCount={row?.bustCount ?? null}
+            />
           </details>
         )}
         {isMe && (

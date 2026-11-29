@@ -14,6 +14,7 @@ import {
   bustSummary,
   gameClockLabel,
   hasSameGameLegs,
+  refillReceipt,
   teaserPointsLabel,
   teaserTierOptionLabel,
 } from '../../src/web/lib/labels.js';
@@ -216,6 +217,32 @@ describe('bust badges (PLAN.md §4.5)', () => {
   it('the two 0011 ledger kinds have labels a player can read', () => {
     expect(LEDGER_KIND_LABEL.deposit_refill).toBe('Bust refill');
     expect(LEDGER_KIND_LABEL.bust_buyout).toBe('Bust badge removed');
+  });
+
+  // The receipt after a refill. A player who already wears a badge is told
+  // this one is ANOTHER, and how many that makes — "One bust badge added" on a
+  // third bust read as if the count had not moved.
+  it('refillReceipt says "One" for a first badge and "Another … you now have N" after that', () => {
+    expect(refillReceipt(100_000, 0, 'mine')).toBe(
+      'Refilled $1,000.00. One bust badge added beside your name.',
+    );
+    expect(refillReceipt(100_000, 1, 'mine')).toBe(
+      'Refilled $1,000.00. Another bust badge added beside your name — you now have 2.',
+    );
+    expect(refillReceipt(100_000, 2, 'mine')).toBe(
+      'Refilled $1,000.00. Another bust badge added beside your name — you now have 3.',
+    );
+    expect(refillReceipt(25_000, 0, 'theirs')).toBe('Refilled $250.00. One bust badge added.');
+    expect(refillReceipt(25_000, 3, 'theirs')).toBe(
+      'Refilled $250.00. Another bust badge added — they now have 4.',
+    );
+  });
+
+  it('refillReceipt with an unknown count claims neither "One" nor "Another"', () => {
+    expect(refillReceipt(100_000, null, 'theirs')).toBe('Refilled $1,000.00. Bust badge added.');
+    expect(refillReceipt(100_000, null, 'mine')).toBe(
+      'Refilled $1,000.00. Bust badge added beside your name.',
+    );
   });
 
   it('bustSummary counts every bust ever and how many were bought off', () => {

@@ -67,8 +67,9 @@ a badge goes beside your name — 💀 the first time, 🍤 the second, a photo 
    for every league, so switching tabs never loses a pick.
 3. **Pick the shape**: one leg is a straight, more is a parlay, or flip to
    teaser and choose your points. Tap a game's total next to its spread and
-   you have a same game parlay. To tease the middle, pick one side, flip to
-   teaser, then tap the other side.
+   you have a same game parlay. To tease the middle, tap both sides of one
+   spread or total: with one pick in the slip that makes it a teaser by
+   itself; with more, flip to teaser first.
 4. **Stake and place.** The server prices the bet from its own current lines.
    If a line moved while you were thinking, you get a "line changed" nudge, not
    a silent fill.

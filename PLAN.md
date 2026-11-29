@@ -1024,10 +1024,16 @@ do. It is here because the owner asked for it (2026-11-25), like the wider
 teaser tiers before it.
 
 **The slip.** In teaser mode a tap on the other side of a held market ADDS the
-leg; in every other mode it still replaces the pick. So Teaser is selectable
-with ONE leg in the slip (Parlay still needs two) and a one-leg teaser is kept
-across leg removals and reloads — it is the only way into a two-leg middle —
-with the preview naming the two ways to finish it. Leaving teaser mode keeps
+leg. **The shortcut (2026-11-29, the owner's request):** a slip holding ONE
+straight leg takes a tap on the other side of that leg's spread or total as a
+middle too — it adds the leg, becomes a teaser and says so in the slip notice,
+the way a second game makes a slip a parlay. Only for a league that can be
+teased (`isTeasableLeague`; a moneyline is never half of a middle), and only
+from `straight`: in a PARLAY the tap still replaces the pick, because a slip
+must not change what it pays on its own. Teaser is also selectable with ONE
+leg in the slip (Parlay still needs two) and a one-leg teaser is kept across
+leg removals and reloads — the way into a middle from a slip that already
+holds other picks — with the preview naming the two ways to finish it. Leaving teaser mode keeps
 the later pick of each middle and says so in the slip notice.
 
 ### 5.3 Payout
@@ -3444,7 +3450,8 @@ Three contexts, each a `useReducer`; no Redux, no react-query.
   `TOGGLE_LEG` applies §5.2c's slot rule with the same `legsConflict` the
   server uses: a tap on a slot the game already occupies (the other side of its
   spread, or its moneyline over its spread) REPLACES that pick, and a tap on the
-  game's other slot ADDS a leg — a same-game parlay. `parseStoredSlip` treats a
+  game's other slot ADDS a leg — a same-game parlay. (The exceptions are a
+  teaser's middle and the one-leg shortcut into it, §5.2d.) `parseStoredSlip` treats a
   stored slip with two legs in one slot as corrupt.
   Validation mirrors `src/shared/validate.ts` (the _same_ pure functions the
   Worker uses) so the UI can grey out an invalid slip before submitting — the

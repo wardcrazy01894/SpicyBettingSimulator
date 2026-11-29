@@ -16,7 +16,12 @@
 
 import { isTeaserPoints, MAX_TEASER_LEGS } from '../../shared/constants.js';
 import { LEAGUES } from '../../shared/types.js';
-import { legsConflict, sameGameConflict } from '../../shared/validate.js';
+import {
+  isMiddlePair,
+  isTeasableLeague,
+  legsConflict,
+  sameGameConflict,
+} from '../../shared/validate.js';
 import type { AmericanPrice, League, LineTenths, Market, Side } from '../../shared/types.js';
 
 export interface SlipLeg {
@@ -161,9 +166,10 @@ export function staleSlipKeys(): readonly string[] {
  * below two legs, because there is no one-leg parlay.
  *
  * A ONE-LEG TEASER IS KEPT (PLAN.md §5.2d). It is not placeable either, but it
- * is the only way INTO a two-leg middle: in any other mode a tap on the other
- * side of a market REPLACES the pick, so the user has to be able to say
- * "teaser" while holding one leg and then tap the other side. The preview
+ * is a way INTO a middle: in parlay mode a tap on the other side of a market
+ * REPLACES the pick, so the user has to be able to say "teaser" while holding
+ * one leg and then tap the other side. (From a one-leg STRAIGHT that tap
+ * starts the middle by itself — the shortcut in `TOGGLE_LEG`.) The preview
  * tells them what to add; an empty slip is always `straight`.
  */
 function modeFor(legs: readonly SlipLeg[], current: SlipMode): SlipMode {
@@ -188,6 +194,11 @@ function withoutMiddles(legs: readonly SlipLeg[]): readonly SlipLeg[] {
 /** The copy shown when leaving teaser mode drops half of a middle. */
 export function middleDroppedNotice(): string {
   return 'Both sides of one market only work in a teaser — kept your latest pick.';
+}
+
+/** The copy shown when a second tap turns a straight slip into a middle. */
+export function middleStartedNotice(): string {
+  return 'Both sides of one market — made it a teaser to tease the middle. Tap a pick again to drop it.';
 }
 
 /** Every structural write also clears the transient notice. */
@@ -227,7 +238,19 @@ export function slipReducer(state: SlipState, action: SlipAction): SlipState {
       // a tap on the game's other slot ADDS a leg, which is a same-game parlay.
       // IN TEASER MODE the other side of a market ADDS too: that is a middle
       // (PLAN.md §5.2d), and `legsConflict` lets the pair through.
-      const teaser = slip.mode === 'teaser';
+      //
+      // THE SHORTCUT: a ONE-leg straight slip plus the other side of that
+      // leg's spread or total is taken as a middle too, and the slip becomes
+      // a teaser — the way a second GAME makes it a parlay. Only from
+      // `straight` (a parlay never changes what it pays on its own; there the
+      // tap still swaps) and only for a league that can be teased.
+      const only = slip.legs.length === 1 ? slip.legs[0] : undefined;
+      const startsMiddle =
+        slip.mode === 'straight' &&
+        only !== undefined &&
+        isMiddlePair(only, action.leg) &&
+        isTeasableLeague(action.leg.league);
+      const teaser = slip.mode === 'teaser' || startsMiddle;
       const others = slip.legs.filter((l) => !legsConflict(l, action.leg, teaser));
       // `action.maxLegs` is the server's PARLAY cap (25). A teaser stops at the
       // card's width, MAX_TEASER_LEGS (10), which the shared validator enforces
@@ -239,7 +262,12 @@ export function slipReducer(state: SlipState, action: SlipAction): SlipState {
         return { ...state, notice: teaser ? teaserFullNotice() : parlayFullNotice(cap) };
       }
       const legs = [...others, action.leg];
-      return withSlip(state, { ...slip, legs, mode: modeFor(legs, slip.mode) });
+      const next = withSlip(state, {
+        ...slip,
+        legs,
+        mode: modeFor(legs, startsMiddle ? 'teaser' : slip.mode),
+      });
+      return startsMiddle ? { ...next, notice: middleStartedNotice() } : next;
     }
 
     case 'REMOVE_LEG': {

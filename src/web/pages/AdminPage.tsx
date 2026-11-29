@@ -396,6 +396,7 @@ function RefillPanel(props: { readonly users: readonly AdminUserView[] }): React
         key={chosen?.id ?? ''}
         userId={chosen?.id ?? null}
         username={chosen?.username ?? null}
+        bustCount={chosen?.bustCount ?? null}
       />
     </div>
   );

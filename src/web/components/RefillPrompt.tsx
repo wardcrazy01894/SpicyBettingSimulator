@@ -24,10 +24,10 @@ import { postBankrollRefill } from '../api/client.js';
 import { invalidate } from '../hooks/useResource.js';
 import { REFILL_DEFAULT_CENTS } from '../../shared/constants.js';
 import { formatCents, isBusted } from '../../shared/validate.js';
+import { refillReceipt } from '../lib/labels.js';
 import type { BankrollView } from '../../shared/api-types.js';
 
 export const REFILL_TITLE = 'Run out of money?';
-export const REFILL_RECEIPT = `Refilled ${formatCents(REFILL_DEFAULT_CENTS)}. One bust badge added beside your name.`;
 
 export function RefillPrompt(props: {
   readonly balance: BankrollView | undefined;
@@ -35,7 +35,9 @@ export function RefillPrompt(props: {
 }): ReactElement | null {
   const { balance, variant } = props;
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
+  // The receipt text, or null. Built at click time from the badge count the
+  // player had BEFORE the refill, so a second bust reads "Another bust badge".
+  const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const inFlight = useRef(false);
   const amount = formatCents(REFILL_DEFAULT_CENTS);
@@ -48,17 +50,17 @@ export function RefillPrompt(props: {
     // does an error: a settlement that un-busts the player under the button
     // turns the click into a 409, and the offer vanishing with no word would
     // read as a broken button.
-    if (!done && error === null) return null;
+    if (done === null && error === null) return null;
     return (
       <div className={`refill-prompt refill-${variant}`} role="status">
-        {done && <p className="refill-text">{REFILL_RECEIPT}</p>}
+        {done !== null && <p className="refill-text">{done}</p>}
         {error !== null && <ErrorBanner error={error} />}
         {variant === 'banner' && (
           <button
             type="button"
             className="btn btn-quiet"
             onClick={() => {
-              setDone(false);
+              setDone(null);
               setError(null);
             }}
           >
@@ -73,11 +75,12 @@ export function RefillPrompt(props: {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    setDone(false);
+    setDone(null);
     setError(null);
+    const priorBadges = balance.bustCount;
     void postBankrollRefill()
       .then(() => {
-        setDone(true);
+        setDone(refillReceipt(REFILL_DEFAULT_CENTS, priorBadges, 'mine'));
       })
       .catch((thrown: unknown) => {
         setError(thrown);
@@ -100,8 +103,9 @@ export function RefillPrompt(props: {
         <p className="refill-title">{REFILL_TITLE}</p>
         <p className="refill-text">
           You are at {formatCents(balance.equityCents)} with nothing open. Take a{' '}
-          <strong>{amount}</strong> refill: it adds a bust badge beside your name on the leaderboard
-          and joins what you have bought in, so what you lost stays on the board.
+          <strong>{amount}</strong> refill: it adds {balance.bustCount > 0 ? 'another' : 'a'} bust
+          badge beside your name on the leaderboard and joins what you have bought in, so what you
+          lost stays on the board.
         </p>
       </div>
       <button type="button" className="btn btn-primary" disabled={busy} onClick={refill}>
