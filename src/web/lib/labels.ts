@@ -231,6 +231,27 @@ export function bustSummary(total: number, boughtOff: number): string {
 }
 
 /**
+ * The receipt shown after a bust refill. `priorBadges` is how many badges the
+ * account wore BEFORE this refill: none reads "One bust badge added", any
+ * reads "Another … you now have N" — the old fixed "One bust badge added" on a
+ * second or third bust looked as if the count had not moved. `null` (the
+ * caller could not tell) claims neither. `whose` picks the player's own
+ * wording or the admin's.
+ */
+export function refillReceipt(
+  amountCents: number,
+  priorBadges: number | null,
+  whose: 'mine' | 'theirs',
+): string {
+  const where = whose === 'mine' ? ' beside your name' : '';
+  const refilled = `Refilled ${formatCents(amountCents)}.`;
+  if (priorBadges === null) return `${refilled} Bust badge added${where}.`;
+  if (priorBadges <= 0) return `${refilled} One bust badge added${where}.`;
+  const owner = whose === 'mine' ? 'you' : 'they';
+  return `${refilled} Another bust badge added${where} — ${owner} now have ${String(priorBadges + 1)}.`;
+}
+
+/**
  * What the i-th bust badge (0-based) shows (PLAN.md §4.5, owner decision
  * 2026-11-08): a skull for the first bust, a shrimp for the second, and a
  * photo for the third. Past three the count chip keeps the skull. Pure, so

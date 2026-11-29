@@ -7,6 +7,7 @@ import {
   emptySlipState,
   legKey,
   middleDroppedNotice,
+  middleStartedNotice,
   parseStoredSlip,
   serialiseSlip,
   SLIP_STORAGE_KEY,
@@ -82,14 +83,16 @@ describe('slipReducer', () => {
   });
 
   it('REPLACES the other side of the same market, and a moneyline with a spread', () => {
+    // NBA legs: on a one-leg FOOTBALL straight the other side of a spread
+    // starts a middle instead (the shortcut, tested with the teaser middles).
     let state = slipReducer(start(), {
       type: 'TOGGLE_LEG',
-      leg: leg('g1', 'spread', 'home'),
+      leg: leg('g1', 'spread', 'home', 'nba'),
       maxLegs: MAX_LEGS,
     });
     state = slipReducer(state, {
       type: 'TOGGLE_LEG',
-      leg: leg('g1', 'spread', 'away'),
+      leg: leg('g1', 'spread', 'away', 'nba'),
       maxLegs: MAX_LEGS,
     });
     expect(active(state).legs).toHaveLength(1);
@@ -97,7 +100,7 @@ describe('slipReducer', () => {
     // A spread and a moneyline on one game are the SAME slot: correlated.
     state = slipReducer(state, {
       type: 'TOGGLE_LEG',
-      leg: leg('g1', 'moneyline', 'home'),
+      leg: leg('g1', 'moneyline', 'home', 'nba'),
       maxLegs: MAX_LEGS,
     });
     expect(active(state).legs).toHaveLength(1);
@@ -105,12 +108,12 @@ describe('slipReducer', () => {
     // ...and the total slot is untouched by any of that.
     state = slipReducer(state, {
       type: 'TOGGLE_LEG',
-      leg: leg('g1', 'total', 'under'),
+      leg: leg('g1', 'total', 'under', 'nba'),
       maxLegs: MAX_LEGS,
     });
     state = slipReducer(state, {
       type: 'TOGGLE_LEG',
-      leg: leg('g1', 'spread', 'home'),
+      leg: leg('g1', 'spread', 'home', 'nba'),
       maxLegs: MAX_LEGS,
     });
     expect(active(state).legs.map((l) => `${l.market}:${l.side}`)).toEqual([
@@ -241,9 +244,9 @@ describe('slipReducer', () => {
     expect(slipReducer(one, { type: 'SET_MODE', mode: 'parlay' }).slip.mode).toBe('straight');
   });
 
-  // Teaser middles (PLAN.md §5.2d). In any other mode a tap on the other side
-  // of a market REPLACES the pick, so "teaser" has to be selectable at one leg:
-  // it is the only way into a two-leg middle.
+  // Teaser middles (PLAN.md §5.2d). In parlay mode a tap on the other side of
+  // a market REPLACES the pick, so "teaser" has to be selectable at one leg:
+  // the explicit way into a middle (the one-leg shortcut is tested below).
   it('SET_MODE accepts "teaser" at ONE leg, and the other side of that market then ADDS — a middle', () => {
     let state = slipReducer(start(), {
       type: 'TOGGLE_LEG',
@@ -282,6 +285,78 @@ describe('slipReducer', () => {
       'total:over',
       'total:under',
     ]);
+  });
+
+  // The shortcut (2026-11-29): a ONE-leg straight slip plus a tap on the other
+  // side of that leg's spread or total IS a middle, the way two games make a
+  // parlay — no trip through the mode toggle.
+  it('a one-leg STRAIGHT plus the other side of its market becomes a two-leg teaser, with a notice', () => {
+    for (const [market, first, second] of [
+      ['spread', 'home', 'away'],
+      ['total', 'over', 'under'],
+    ] as const) {
+      let state = slipReducer(start(), {
+        type: 'TOGGLE_LEG',
+        leg: leg('g1', market, first),
+        maxLegs: MAX_LEGS,
+      });
+      expect(state.slip.mode).toBe('straight');
+      state = slipReducer(state, {
+        type: 'TOGGLE_LEG',
+        leg: leg('g1', market, second),
+        maxLegs: MAX_LEGS,
+      });
+      expect(state.slip.mode).toBe('teaser');
+      expect(state.slip.legs.map((l) => l.side)).toEqual([first, second]);
+      expect(state.notice).toBe(middleStartedNotice());
+    }
+  });
+
+  it('the shortcut is for teasable legs only: a moneyline, or a league with no teasers, still swaps', () => {
+    // Moneyline home → moneyline away: no line to move, so it is never a middle.
+    let state = slipReducer(start(), {
+      type: 'TOGGLE_LEG',
+      leg: leg('g1', 'moneyline', 'home'),
+      maxLegs: MAX_LEGS,
+    });
+    state = slipReducer(state, {
+      type: 'TOGGLE_LEG',
+      leg: leg('g1', 'moneyline', 'away'),
+      maxLegs: MAX_LEGS,
+    });
+    expect(state.slip.mode).toBe('straight');
+    expect(state.slip.legs.map((l) => l.side)).toEqual(['away']);
+    expect(state.notice).toBeNull();
+    // Teasers are football only: an NBA spread swaps like it always did.
+    for (const league of ['mlb', 'nba', 'ncaab'] as const) {
+      let other = slipReducer(start(), {
+        type: 'TOGGLE_LEG',
+        leg: leg('g1', 'spread', 'home', league),
+        maxLegs: MAX_LEGS,
+      });
+      other = slipReducer(other, {
+        type: 'TOGGLE_LEG',
+        leg: leg('g1', 'spread', 'away', league),
+        maxLegs: MAX_LEGS,
+      });
+      expect(other.slip.mode).toBe('straight');
+      expect(other.slip.legs.map((l) => l.side)).toEqual(['away']);
+    }
+  });
+
+  it('a PARLAY never turns into a teaser on its own: the other side still swaps there', () => {
+    let state = start();
+    for (const next of [leg('g1', 'spread', 'home'), leg('g2', 'spread', 'home')]) {
+      state = slipReducer(state, { type: 'TOGGLE_LEG', leg: next, maxLegs: MAX_LEGS });
+    }
+    expect(state.slip.mode).toBe('parlay');
+    state = slipReducer(state, {
+      type: 'TOGGLE_LEG',
+      leg: leg('g1', 'spread', 'away'),
+      maxLegs: MAX_LEGS,
+    });
+    expect(state.slip.mode).toBe('parlay');
+    expect(state.slip.legs.map((l) => `${l.gameId}:${l.side}`)).toEqual(['g2:home', 'g1:away']);
   });
 
   it('leaving teaser mode drops the EARLIER half of each middle and says so', () => {

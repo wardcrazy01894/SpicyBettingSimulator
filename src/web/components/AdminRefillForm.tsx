@@ -15,6 +15,7 @@ import { invalidate } from '../hooks/useResource.js';
 import { centsToText, stakeFromText } from '../lib/stake-text.js';
 import { REFILL_DEFAULT_CENTS } from '../../shared/constants.js';
 import { formatCents } from '../../shared/validate.js';
+import { refillReceipt } from '../lib/labels.js';
 
 export const REFILL_HINT =
   'Only for a busted account — balance under $1 with no open bet. Each refill adds a bust badge to ' +
@@ -23,8 +24,10 @@ export const REFILL_HINT =
 export function AdminRefillForm(props: {
   readonly userId: string | null;
   readonly username: string | null;
+  /** Badges the account wears now, so the receipt can say "Another". */
+  readonly bustCount: number | null;
 }): ReactElement {
-  const { userId, username } = props;
+  const { userId, username, bustCount } = props;
   const [text, setText] = useState(centsToText(REFILL_DEFAULT_CENTS));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -56,9 +59,11 @@ export function AdminRefillForm(props: {
             setBusy(true);
             setError(null);
             setDone(null);
+            // Read BEFORE the request: the refetch below raises the prop.
+            const priorBadges = bustCount;
             void postAdminUserRefill(userId, entry.cents)
               .then(() => {
-                setDone(`Refilled ${formatCents(entry.cents)}. One bust badge added.`);
+                setDone(refillReceipt(entry.cents, priorBadges, 'theirs'));
                 invalidate('admin:users');
                 invalidate('leaderboard:');
                 // The dropdown lists the admin too: refilling yourself must
