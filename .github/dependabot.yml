@@ -12,8 +12,8 @@
 # rule attached: `compatibility_date` in wrangler.jsonc must not be newer than
 # the workerd bundled with the PLUGIN, and the plugin bounds the vitest major
 # through its peerDependencies. The three are not required to move in lockstep
-# — the plugin pins its own wrangler exactly, so the top-level wrangler's
-# workerd may differ from it (today they are the same version) — but a reviewer
+# — since plugin 1.9.0 the plugin no longer depends on wrangler, and today the
+# lockfile holds a single workerd that both resolve — but a reviewer
 # needs them side by side to check those two constraints. See PLAN.md §15 and
 # docs/OPERATIONS.md "Dependencies".
 #
