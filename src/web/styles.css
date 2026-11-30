@@ -962,6 +962,14 @@ abbr.help {
   letter-spacing: 0.04em;
 }
 
+/* The alternate-line picker under a spread leg (PLAN.md §5.2e). */
+.slip-leg-alt {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .slip-bar-leagues {
   font-size: 11px;
   color: var(--text-dim);

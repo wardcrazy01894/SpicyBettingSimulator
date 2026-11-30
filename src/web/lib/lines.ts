@@ -10,6 +10,7 @@
  * DOM-free and React-free so `tests/web/lines.spec.ts` runs in the node project.
  */
 
+import { isAltSpreadLeague } from '../../shared/alt-lines.js';
 import type { GameLinesView } from '../../shared/api-types.js';
 import { MONEYLINE_NOT_OFFERED_SPREAD_TENTHS } from '../../shared/constants.js';
 import type { AmericanPrice, League, LineTenths, Market, Side } from '../../shared/types.js';
@@ -63,6 +64,37 @@ export function quoteFor(
   if (moneyline === null) return null;
   if (side === 'home') return { lineTenths: null, americanPrice: moneyline.homePrice };
   if (side === 'away') return { lineTenths: null, americanPrice: moneyline.awayPrice };
+  return null;
+}
+
+/**
+ * The book's spread from ONE side, for a slip leg's alternate ladder (PLAN.md
+ * §5.2e): that side's line and price, and the other side's price — the three
+ * numbers `altSpreadLadder` is anchored to. Null for any other market, for a
+ * league with no ladder (MLB), or when the spread is not posted.
+ */
+export function altBookFor(
+  league: League,
+  lines: GameLinesView | null,
+  market: Market,
+  side: Side,
+): { lineTenths: LineTenths; americanPrice: AmericanPrice; otherPrice: AmericanPrice } | null {
+  const spread = lines?.spread ?? null;
+  if (market !== 'spread' || spread === null || !isAltSpreadLeague(league)) return null;
+  if (side === 'home') {
+    return {
+      lineTenths: spread.homeTenths,
+      americanPrice: spread.homePrice,
+      otherPrice: spread.awayPrice,
+    };
+  }
+  if (side === 'away') {
+    return {
+      lineTenths: spread.awayTenths,
+      americanPrice: spread.awayPrice,
+      otherPrice: spread.homePrice,
+    };
+  }
   return null;
 }
 

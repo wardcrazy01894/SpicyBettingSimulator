@@ -56,6 +56,11 @@ a badge goes beside your name — 💀 the first time, 🍤 the second, a photo 
 - **Tease the middle**: in a teaser you can take both sides of one spread, or
   the over and the under of one total. The two lines move apart, and the bet
   wins when the game lands between them. It pays the normal teaser card.
+- **Alternate spreads**: move a football or basketball spread up to 5 points
+  either way, in half points, and the price moves with it. Pick the line from
+  the dropdown under the pick in your slip. These prices are ours, worked out
+  from the book's own spread (`docs/alt-spreads.md`), not a book's listings.
+  They parlay like any spread, and they can't go in a teaser.
 - A **Top 25 / conference filter** on the college tab, because 80 games is a
   lot of games.
 

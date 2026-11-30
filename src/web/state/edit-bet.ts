@@ -15,7 +15,8 @@
  */
 
 import { pickLabel } from '../lib/labels.js';
-import { quoteFor } from '../lib/lines.js';
+import { altBookFor, quoteFor } from '../lib/lines.js';
+import { altRungs } from './slip-reducer.js';
 import type { SlipLeg } from './slip-reducer.js';
 import type { BetView, GameCard } from '../../shared/api-types.js';
 import { distinctGameIds } from '../../shared/validate.js';
@@ -40,15 +41,25 @@ export function refreshSlipLegs(bet: BetView, games: ReadonlyMap<string, GameCar
     const homeAbbr = game?.home.abbr ?? leg.homeAbbr;
     const awayAbbr = game?.away.abbr ?? leg.awayAbbr;
     const kickoffAt = game?.kickoffAt ?? leg.game.kickoffAt;
+    // AN ALTERNATE SPREAD (PLAN.md §5.2e): a moved line on a bet that is not a
+    // teaser. Its `lineTenths` is the line the user CHOSE and must survive the
+    // edit; only its price is re-read, from today's ladder.
+    const altLine =
+      bet.betType !== 'teaser' && leg.market === 'spread' && leg.originalLineTenths !== null
+        ? leg.lineTenths
+        : null;
 
     if (quote === null) {
       unrefreshed.push(leg.gameId);
       // THE BOOK LINE, NOT THE STORED ONE. On a teaser leg `lineTenths` is the
       // TEASED number; seeding the slip with it and letting the server tease it
       // again would move the line twice. `originalLineTenths` is exactly the
-      // pre-tease value, and it is null on every other kind of leg.
+      // pre-tease value, and it is null on every other kind of leg — bar an
+      // alternate spread, which keeps the line and price it was placed at.
+      // (Without the book's prices there is no ladder to offer, so the leg
+      // carries no `altBook`; the server answers for the market either way.)
       const bookLine =
-        leg.market === 'moneyline' ? null : (leg.originalLineTenths ?? leg.lineTenths);
+        leg.market === 'moneyline' ? null : (altLine ?? leg.originalLineTenths ?? leg.lineTenths);
       return {
         gameId: leg.gameId,
         // The LEG's league, not the bet's: `bet.league` may be `'mixed'` since
@@ -65,18 +76,38 @@ export function refreshSlipLegs(bet: BetView, games: ReadonlyMap<string, GameCar
       };
     }
 
-    const lineTenths = leg.market === 'moneyline' ? null : quote.lineTenths;
-    return {
+    const altBook =
+      game === undefined ? null : altBookFor(leg.league, game.lines, leg.market, leg.side);
+    const atBook: SlipLeg = {
+      ...(altBook === null ? {} : { altBook }),
       gameId: leg.gameId,
       league: leg.league,
       market: leg.market,
       side: leg.side,
-      lineTenths,
+      lineTenths: leg.market === 'moneyline' ? null : quote.lineTenths,
       americanPrice: quote.americanPrice,
-      label: pickLabel(leg.market, leg.side, lineTenths, homeAbbr, awayAbbr),
+      label: pickLabel(
+        leg.market,
+        leg.side,
+        leg.market === 'moneyline' ? null : quote.lineTenths,
+        homeAbbr,
+        awayAbbr,
+      ),
       kickoffAt,
       homeAbbr,
       awayAbbr,
+    };
+    if (altLine === null || altLine === quote.lineTenths) return atBook;
+    // Today's price for the SAME rung. A rung the book has since moved out of
+    // reach keeps its placement snapshot, like a market no longer posted: the
+    // server will answer `409 MARKET_UNAVAILABLE` if it is submitted as-is.
+    const rung = altRungs(atBook).find((r) => r.lineTenths === altLine);
+    if (rung === undefined) unrefreshed.push(leg.gameId);
+    return {
+      ...atBook,
+      lineTenths: altLine,
+      americanPrice: rung?.americanPrice ?? leg.americanPrice,
+      label: pickLabel(leg.market, leg.side, altLine, homeAbbr, awayAbbr),
     };
   });
 

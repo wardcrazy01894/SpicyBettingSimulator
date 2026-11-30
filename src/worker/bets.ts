@@ -72,7 +72,8 @@ import {
   teaserPrice,
 } from '../shared/odds.js';
 import { lockAtFor } from '../shared/time.js';
-import type { PlaceBetInput } from '../shared/validate.js';
+import { altSpreadPrice, isAltSpreadLeague } from '../shared/alt-lines.js';
+import type { PlaceBetInput, PlaceBetLegInput } from '../shared/validate.js';
 import { validatePlaceBet } from '../shared/validate.js';
 import { isLeague, placeholders, resolveBankrollId } from './bankroll.js';
 import {
@@ -499,6 +500,60 @@ function quoteFor(
   }
 }
 
+/**
+ * The price of the ALTERNATE line a leg asks for (PLAN.md §5.2e):
+ *   `undefined`  the leg asks for none, or for the book's own line — an
+ *                ordinary leg, priced by the book;
+ *   a price      the rung is on the ladder (`altSpreadPrice`);
+ *   `null`       it is not: the league has no ladder, the line is further than
+ *                `ALT_SPREAD_MAX_SHIFT_TENTHS` from the book's CURRENT one, or
+ *                the book's spread cannot anchor a ladder. MARKET_UNAVAILABLE.
+ */
+function altQuotePrice(
+  league: string,
+  line: EffectiveLine,
+  leg: PlaceBetLegInput,
+  bookLineTenths: LineTenths | null,
+): AmericanPrice | null | undefined {
+  const alt = leg.altLineTenths;
+  if (alt === undefined || alt === bookLineTenths) return undefined;
+  // `validatePlaceBet` already refused an alternate line on anything but a
+  // spread; restated so this function is total on its own inputs.
+  if (leg.market !== 'spread' || (leg.side !== 'home' && leg.side !== 'away')) return null;
+  if (line.spread === null || !isLeague(league)) return null;
+  return altSpreadPrice(league, line.spread, leg.side, alt);
+}
+
+/**
+ * `LineChangedDetails.legs[i].book`: the book's current spread from the leg's
+ * side, for a spread leg in a league with an alternate ladder — so the slip
+ * can re-anchor its picker when it accepts the change. Empty otherwise.
+ */
+function altBookDetails(
+  league: string,
+  line: EffectiveLine,
+  leg: PlaceBetLegInput,
+): Pick<LineChangedDetails['legs'][number], 'book'> {
+  const spread = line.spread;
+  if (leg.market !== 'spread' || spread === null) return {};
+  if (!isLeague(league) || !isAltSpreadLeague(league)) return {};
+  return leg.side === 'home'
+    ? {
+        book: {
+          lineTenths: spread.homeTenths,
+          americanPrice: spread.homePrice,
+          otherPrice: spread.awayPrice,
+        },
+      }
+    : {
+        book: {
+          lineTenths: spread.awayTenths,
+          americanPrice: spread.awayPrice,
+          otherPrice: spread.homePrice,
+        },
+      };
+}
+
 /** A failed `ValidationResult` -> AppError, preserving the offending field. */
 function validated(req: PlaceBetRequest): PlaceBetInput {
   const parsed = validatePlaceBet(req);
@@ -635,14 +690,32 @@ export async function resolveLegSnapshots(
         side: leg.side,
       });
     }
-    const quote = quoteFor(line, leg.market, leg.side);
-    if (quote === null) {
+    const bookQuote = quoteFor(line, leg.market, leg.side);
+    if (bookQuote === null) {
       throw new AppError('MARKET_UNAVAILABLE', `${leg.market} is not offered on ${leg.gameId}.`, {
         gameId: leg.gameId,
         market: leg.market,
         side: leg.side,
       });
     }
+    // AN ALTERNATE SPREAD (PLAN.md §5.2e). The request names a LINE; the price
+    // is computed here, from the book's current spread, by the same pure
+    // function the slip showed it with. From this point the leg's quote IS the
+    // alternate one — so `expected` (and LINE_CHANGED) compare against the
+    // number the slip showed — and the book's line is kept for the snapshot.
+    // A request for the book's own line is an ordinary leg.
+    const altPrice = altQuotePrice(game.league, line, leg, bookQuote.lineTenths);
+    if (altPrice === null) {
+      throw new AppError(
+        'MARKET_UNAVAILABLE',
+        `That alternate line is not offered on ${leg.gameId}.`,
+        { gameId: leg.gameId, market: leg.market, side: leg.side },
+      );
+    }
+    const isAlt = altPrice !== undefined;
+    const quote = isAlt
+      ? { ...bookQuote, americanPrice: altPrice, lineTenths: leg.altLineTenths ?? null }
+      : bookQuote;
     if (
       leg.expected !== undefined &&
       (leg.expected.americanPrice !== quote.americanPrice ||
@@ -654,6 +727,7 @@ export async function resolveLegSnapshots(
         side: leg.side,
         expected: leg.expected,
         current: { americanPrice: quote.americanPrice, lineTenths: quote.lineTenths },
+        ...altBookDetails(game.league, line, leg),
       });
     }
     if (!isLeague(game.league)) {
@@ -666,8 +740,10 @@ export async function resolveLegSnapshots(
       // legs are snapshotted at the book's line and price here, and moved
       // afterwards by `applyTease`. That is what keeps `expected` (and therefore
       // LINE_CHANGED) meaningful — it compares against the number the board
-      // showed, not against one the server invented.
-      originalLineTenths: null,
+      // showed, not against one the server invented. The one leg that arrives
+      // here already moved is an ALTERNATE spread, which carries the book's
+      // line it was moved from (and its own computed price).
+      originalLineTenths: isAlt ? bookQuote.lineTenths : null,
       gameId: leg.gameId,
       league: game.league,
       market: leg.market,
@@ -784,6 +860,14 @@ function applyTease(legs: readonly ResolvedLeg[], pointsTenths: number): readonl
     if (leg.market === 'moneyline' || leg.lineTenths === null) {
       throw new AppError('VALIDATION', 'A teaser leg must be a spread or a total.', {
         field: `legs[${String(leg.legIndex)}].market`,
+      });
+    }
+    // An ALTERNATE line arrives already moved, with its own price (§5.2e).
+    // `validatePlaceBet` refuses one in a teaser; this is the local backstop,
+    // because teasing it would overwrite the book line the snapshot records.
+    if (leg.originalLineTenths !== null) {
+      throw new AppError('TEASER_INVALID', 'An alternate line cannot be teased.', {
+        field: `legs[${String(leg.legIndex)}].altLineTenths`,
       });
     }
     return {

@@ -152,6 +152,18 @@ export function teaserTierOptionLabel(
   return price === undefined ? points : `${points} · ${formatAmerican(price)}`;
 }
 
+/**
+ * One entry of a spread leg's alternate-line picker: "-2.5 · -159", and
+ * "-3.5 · -110 (book)" for the book's own line (PLAN.md §5.2e).
+ */
+export function altRungLabel(
+  rung: { readonly lineTenths: LineTenths; readonly americanPrice: number },
+  bookLineTenths: LineTenths | null,
+): string {
+  const text = `${formatLineTenths(rung.lineTenths, true)} · ${formatAmerican(rung.americanPrice)}`;
+  return rung.lineTenths === bookLineTenths ? `${text} (book)` : text;
+}
+
 export const BET_STATUS_LABEL: Readonly<Record<BetStatus, string>> = {
   pending: 'Open',
   won: 'Won',

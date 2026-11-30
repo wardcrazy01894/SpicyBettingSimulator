@@ -18,7 +18,13 @@ import { MarketButton } from './MarketButton.js';
 import { TeamRow } from './TeamRow.js';
 import { formatCountdown, formatTime } from '../lib/datetime.js';
 import { MARKET_HEAD_LABEL, gameClockLabel, pickLabel } from '../lib/labels.js';
-import { MARKET_CELLS, moneylineNotOffered, quoteFor, unteasableReason } from '../lib/lines.js';
+import {
+  MARKET_CELLS,
+  altBookFor,
+  moneylineNotOffered,
+  quoteFor,
+  unteasableReason,
+} from '../lib/lines.js';
 import { cardOffersVoid } from '../lib/void-game.js';
 import { postAdminGameRefresh } from '../api/client.js';
 import { invalidate } from '../hooks/useResource.js';
@@ -173,7 +179,11 @@ export function GameCard(props: GameCardProps): ReactElement {
                   {...(notOffered ? { unavailableText: NO_ML_TEXT } : {})}
                   onToggle={() => {
                     if (quote === null) return;
+                    // A spread with a ladder carries the book's numbers so the
+                    // slip can offer its alternate lines (PLAN.md §5.2e).
+                    const altBook = altBookFor(game.league, game.lines, cell.market, cell.side);
                     slip.toggleLeg({
+                      ...(altBook === null ? {} : { altBook }),
                       gameId: game.id,
                       league: game.league,
                       market: cell.market,

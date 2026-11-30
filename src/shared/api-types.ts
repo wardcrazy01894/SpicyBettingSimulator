@@ -199,6 +199,17 @@ export interface PlaceBetLegRequest {
   readonly market: Market;
   readonly side: Side;
   /**
+   * An ALTERNATE SPREAD (PLAN.md §5.2e): the line the bettor wants instead of
+   * the book's, in tenths from their own side. Spread legs only, never in a
+   * teaser, a half-point step at most `ALT_SPREAD_MAX_SHIFT_TENTHS` from the
+   * book's line. Like `teaserPoints` it is an instruction, not a price: the
+   * server computes the price (`altSpreadPrice`) from the current book line,
+   * and `expected` then compares against THAT line and price. Equal to the
+   * book's line it is an ordinary leg; a rung that is not offered is
+   * `409 MARKET_UNAVAILABLE`.
+   */
+  readonly altLineTenths?: LineTenths;
+  /**
    * Optimistic-concurrency check. When present and different from the server's
    * current line, the request fails 409 LINE_CHANGED unless `acceptLineChange`.
    */
@@ -253,8 +264,9 @@ export interface BetLegView {
   /** The line this leg is GRADED on — for a teaser leg, the teased one. */
   readonly lineTenths: LineTenths | null;
   /**
-   * The book's line BEFORE the tease, so My Bets can render "-7.5 → -1.5".
-   * `null` for straight and parlay legs, which are never moved.
+   * The book's line BEFORE the tease, so My Bets can render "-7.5 → -1.5" —
+   * or, on a straight or parlay leg, the book's line an ALTERNATE spread was
+   * moved from (PLAN.md §5.2e). `null` for a leg at the book's own line.
    */
   readonly originalLineTenths: LineTenths | null;
   /**
@@ -358,6 +370,18 @@ export type LineChangedDetails = {
       readonly americanPrice: AmericanPrice;
       readonly lineTenths: LineTenths | null;
     } | null;
+    /**
+     * On a spread leg whose league has an alternate ladder (PLAN.md §5.2e): the
+     * BOOK's current spread from this leg's side — its line, its price and the
+     * other side's price. `current` on an alternate leg is the rung's price,
+     * which does not say where the book now is; the slip needs this to
+     * re-anchor its picker after accepting the change. Absent otherwise.
+     */
+    readonly book?: {
+      readonly lineTenths: LineTenths;
+      readonly americanPrice: AmericanPrice;
+      readonly otherPrice: AmericanPrice;
+    };
   }[];
 };
 
