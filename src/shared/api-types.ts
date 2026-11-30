@@ -370,6 +370,18 @@ export type LineChangedDetails = {
       readonly americanPrice: AmericanPrice;
       readonly lineTenths: LineTenths | null;
     } | null;
+    /**
+     * On a spread leg whose league has an alternate ladder (PLAN.md §5.2e): the
+     * BOOK's current spread from this leg's side — its line, its price and the
+     * other side's price. `current` on an alternate leg is the rung's price,
+     * which does not say where the book now is; the slip needs this to
+     * re-anchor its picker after accepting the change. Absent otherwise.
+     */
+    readonly book?: {
+      readonly lineTenths: LineTenths;
+      readonly americanPrice: AmericanPrice;
+      readonly otherPrice: AmericanPrice;
+    };
   }[];
 };
 

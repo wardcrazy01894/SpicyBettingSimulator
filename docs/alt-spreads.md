@@ -87,8 +87,8 @@ table. The fitted values: `K(3) = 3.10`, `K(7) = 2.01`, `K(14) = 1.49`,
 
 **The spread mix is assumed**, not measured: a round-number sketch in which
 most games close between 1 and 7. The script also fits against a flat mix and
-prints both: every value rises by roughly a fifth, and the shape barely moves
-(`K(3) / K(2)` is 3.77 under either).
+prints both: every value rises, by 8% to 24%, and the local shape barely moves
+(`K(3) / K(2)` is 3.774 under the assumed mix and 3.765 under the flat one).
 
 **A check the fit did not use.** The same source reports that a 3-point spread
 pushes 9.0% of the time and a 7-point spread 6.5%. The model gives 8.66% and
@@ -150,6 +150,13 @@ cents (−5.5 → −5 is +112 → +107 above).
   different product.
 - **Not in a teaser.** A teaser moves the book's line and pays off the card.
 - **No totals.** An alternate total needs its own distribution; not built.
+- **The ladder is anchored to the spread, not the moneyline.** A rung at ±0.5 is
+  nearly a moneyline bet, and its price comes from the spread and the model
+  rather than from the book's actual moneyline. Where the two disagree, the
+  better of them is available. The app never lets one bet hold both (one side
+  pick per game), and the review's search of every home rung against every
+  away rung found no pair that locks in a profit; a few cents of edge against
+  the real moneyline is the known limit.
 - **It is a model.** A book would price some rungs differently, and a rung we
   price too generously is one a sharp player can lean on. It is play money; the
   5-point cap, the book's own hold on every rung and rounding against the

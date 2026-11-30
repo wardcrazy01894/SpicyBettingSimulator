@@ -72,7 +72,7 @@ import {
   teaserPrice,
 } from '../shared/odds.js';
 import { lockAtFor } from '../shared/time.js';
-import { altSpreadPrice } from '../shared/alt-lines.js';
+import { altSpreadPrice, isAltSpreadLeague } from '../shared/alt-lines.js';
 import type { PlaceBetInput, PlaceBetLegInput } from '../shared/validate.js';
 import { validatePlaceBet } from '../shared/validate.js';
 import { isLeague, placeholders, resolveBankrollId } from './bankroll.js';
@@ -524,6 +524,36 @@ function altQuotePrice(
   return altSpreadPrice(league, line.spread, leg.side, alt);
 }
 
+/**
+ * `LineChangedDetails.legs[i].book`: the book's current spread from the leg's
+ * side, for a spread leg in a league with an alternate ladder — so the slip
+ * can re-anchor its picker when it accepts the change. Empty otherwise.
+ */
+function altBookDetails(
+  league: string,
+  line: EffectiveLine,
+  leg: PlaceBetLegInput,
+): Pick<LineChangedDetails['legs'][number], 'book'> {
+  const spread = line.spread;
+  if (leg.market !== 'spread' || spread === null) return {};
+  if (!isLeague(league) || !isAltSpreadLeague(league)) return {};
+  return leg.side === 'home'
+    ? {
+        book: {
+          lineTenths: spread.homeTenths,
+          americanPrice: spread.homePrice,
+          otherPrice: spread.awayPrice,
+        },
+      }
+    : {
+        book: {
+          lineTenths: spread.awayTenths,
+          americanPrice: spread.awayPrice,
+          otherPrice: spread.homePrice,
+        },
+      };
+}
+
 /** A failed `ValidationResult` -> AppError, preserving the offending field. */
 function validated(req: PlaceBetRequest): PlaceBetInput {
   const parsed = validatePlaceBet(req);
@@ -697,6 +727,7 @@ export async function resolveLegSnapshots(
         side: leg.side,
         expected: leg.expected,
         current: { americanPrice: quote.americanPrice, lineTenths: quote.lineTenths },
+        ...altBookDetails(game.league, line, leg),
       });
     }
     if (!isLeague(game.league)) {

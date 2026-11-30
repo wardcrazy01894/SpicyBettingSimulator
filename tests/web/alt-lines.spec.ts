@@ -9,7 +9,11 @@ import { describe, expect, it } from 'vitest';
 import { altRungLabel } from '../../src/web/lib/labels.js';
 import { altBookFor } from '../../src/web/lib/lines.js';
 import { refreshSlipLegs } from '../../src/web/state/edit-bet.js';
-import { buildPlaceBetRequest, computePreview } from '../../src/web/state/slip-preview.js';
+import {
+  applyLineChange,
+  buildPlaceBetRequest,
+  computePreview,
+} from '../../src/web/state/slip-preview.js';
 import {
   altResetNotice,
   altRungs,
@@ -240,6 +244,75 @@ describe('the wire body', () => {
     expect(preview.error).toBeNull();
     expect(preview.americanPrice).toBe(-159);
     expect(preview.toWinCents).toBe(1000);
+  });
+});
+
+describe('accepting a line change', () => {
+  const key = { gameId: 'g1', market: 'spread', side: 'home' } as const;
+
+  it('an ORDINARY leg follows the book and is not mislabelled an alternate', () => {
+    // The book moved -3.5 → -4.5 under a leg that sat on the book line.
+    const slip = withLegs(spreadLeg('g1')).slip;
+    const next = applyLineChange(slip, {
+      legs: [
+        {
+          ...key,
+          expected: { americanPrice: -110, lineTenths: -35 },
+          current: { americanPrice: -105, lineTenths: -45 },
+          book: { lineTenths: -45, americanPrice: -105, otherPrice: -115 },
+        },
+      ],
+    });
+    const leg = next.legs[0];
+    expect(leg).toMatchObject({
+      lineTenths: -45,
+      americanPrice: -105,
+      altBook: { lineTenths: -45, americanPrice: -105, otherPrice: -115 },
+    });
+    expect(leg !== undefined && isAltLeg(leg)).toBe(false);
+    expect(buildPlaceBetRequest(next, true).legs[0]).not.toHaveProperty('altLineTenths');
+  });
+
+  it('an ALTERNATE leg keeps its line, takes the new price and re-anchors its ladder', () => {
+    const slip = move(withLegs(spreadLeg('g1')), -25).slip;
+    const next = applyLineChange(slip, {
+      legs: [
+        {
+          ...key,
+          expected: { americanPrice: -159, lineTenths: -25 },
+          current: { americanPrice: -180, lineTenths: -25 },
+          book: { lineTenths: -45, americanPrice: -110, otherPrice: -110 },
+        },
+      ],
+    });
+    const leg = next.legs[0];
+    expect(leg).toMatchObject({ lineTenths: -25, americanPrice: -180 });
+    expect(leg !== undefined && isAltLeg(leg)).toBe(true);
+    // The picker now agrees with the price the server quoted.
+    expect(leg !== undefined && altRungs(leg).find((r) => r.lineTenths === -25)).toEqual({
+      lineTenths: -25,
+      americanPrice: -180,
+    });
+    expect(buildPlaceBetRequest(next, true).legs[0]).toMatchObject({
+      altLineTenths: -25,
+      expected: { americanPrice: -180, lineTenths: -25 },
+    });
+  });
+
+  it('without `book` (an older server) an ordinary leg still follows the book line', () => {
+    const slip = withLegs(spreadLeg('g1')).slip;
+    const next = applyLineChange(slip, {
+      legs: [
+        {
+          ...key,
+          expected: { americanPrice: -110, lineTenths: -35 },
+          current: { americanPrice: -105, lineTenths: -45 },
+        },
+      ],
+    });
+    const leg = next.legs[0];
+    expect(leg?.altBook).toEqual({ lineTenths: -45, americanPrice: -105, otherPrice: -110 });
+    expect(leg !== undefined && isAltLeg(leg)).toBe(false);
   });
 });
 

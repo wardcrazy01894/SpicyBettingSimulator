@@ -349,6 +349,8 @@ describe('alternate spreads — the book line moves', () => {
         side: 'home',
         expected: { americanPrice: -159, lineTenths: -25 },
         current: { americanPrice: -180, lineTenths: -25 },
+        // Where the book now is, so the slip can re-anchor its picker.
+        book: { lineTenths: -45, americanPrice: -110, otherPrice: -110 },
       },
     ]);
 
@@ -381,6 +383,74 @@ describe('alternate spreads — the book line moves', () => {
       alex.cookie,
     );
     expect(res.status, await res.clone().text()).toBe(201);
+  });
+});
+
+describe('alternate spreads — editing a bet (PUT)', () => {
+  function put(path: string, payload: unknown, cookie: string): Promise<Response> {
+    return Promise.resolve(
+      buildApp().request(
+        `${ORIGIN}${path}`,
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', 'X-SBS-Client': '1', cookie },
+          body: JSON.stringify(payload),
+        },
+        env,
+      ),
+    );
+  }
+
+  it('an edit prices the alternate line the same way, and refuses one off the ladder', async () => {
+    const alex = await register();
+    await seedGameWithLine(env.DB, { id: g(1), kickoffAt: NOW + 2 * HOUR });
+    const placed = await post('/api/bets', altStraight(g(1), -25), alex.cookie);
+    const original = (await placed.json<BetResponse>()).bet;
+
+    // Off the ladder: nothing changes — the old bet stands, no money moves.
+    const tooFar = await put(`/api/bets/${original.id}`, altStraight(g(1), -95), alex.cookie);
+    expect(tooFar.status).toBe(409);
+    expect((await errorOf(tooFar)).code).toBe('MARKET_UNAVAILABLE');
+    expect(await balanceOf(env.DB, alex.bkId)).toBe(INITIAL_BANKROLL_CENTS - 1000);
+
+    // To another rung, at a new stake: the replacement carries that rung.
+    const moved = await put(`/api/bets/${original.id}`, altStraight(g(1), -45, 2000), alex.cookie);
+    expect(moved.status, await moved.clone().text()).toBe(200);
+    const { bet } = await moved.json<BetResponse>();
+    expect(bet.id).not.toBe(original.id);
+    expect(bet.americanPrice).toBe(102);
+    expect(bet.legs[0]).toMatchObject({ lineTenths: -45, originalLineTenths: -35 });
+    expect(await balanceOf(env.DB, alex.bkId)).toBe(INITIAL_BANKROLL_CENTS - 2000);
+    expect(await bankrollDrift(env.DB)).toEqual([]);
+  });
+
+  it('LINE_CHANGED on an ordinary spread leg also says where the book is', async () => {
+    const alex = await register();
+    await seedGameWithLine(env.DB, { id: g(1), kickoffAt: NOW + 2 * HOUR });
+    const res = await post(
+      '/api/bets',
+      {
+        league: 'nfl',
+        betType: 'straight',
+        stakeCents: 500,
+        legs: [
+          {
+            gameId: g(1),
+            market: 'spread',
+            side: 'away',
+            expected: { americanPrice: -110, lineTenths: 25 },
+          },
+          // A total has no ladder, so it carries no `book`.
+        ],
+      },
+      alex.cookie,
+    );
+    expect(res.status).toBe(409);
+    const details = (await errorOf(res)).details as LineChangedDetails;
+    expect(details.legs[0]).toMatchObject({
+      current: { americanPrice: -110, lineTenths: 35 },
+      book: { lineTenths: 35, americanPrice: -110, otherPrice: -110 },
+    });
   });
 });
 

@@ -25,7 +25,7 @@ import { formatLineTenths, isTeasableLeague, validatePlaceBet } from '../../shar
 import { messageForCode } from '../api/messages.js';
 import { LEAGUE_LABEL, pickLabel } from '../lib/labels.js';
 import { isAltLeg } from './slip-reducer.js';
-import type { Slip, SlipLeg } from './slip-reducer.js';
+import type { AltBook, Slip, SlipLeg } from './slip-reducer.js';
 import type { LineChangedDetails, PlaceBetRequest } from '../../shared/api-types.js';
 import type { AmericanPrice, BetLeague, Cents, Price } from '../../shared/types.js';
 
@@ -263,6 +263,30 @@ export function lineChangeIsAcceptable(details: LineChangedDetails): boolean {
 }
 
 /**
+ * A leg's `altBook` after the server reported a change, as a spreadable patch.
+ * The server's `book` is the truth when it sent one. Without it (a server that
+ * predates the field), a leg that sat ON the book line follows it to the new
+ * one — `current` is then the book's own quote — and an alternate leg keeps
+ * what it had, because `current` there is only the rung's price.
+ */
+function reanchored(
+  leg: SlipLeg,
+  book: AltBook | undefined,
+  current: { readonly americanPrice: AmericanPrice; readonly lineTenths: number | null },
+): { readonly altBook?: AltBook } {
+  if (leg.altBook === undefined) return {};
+  if (book !== undefined) return { altBook: book };
+  if (isAltLeg(leg) || current.lineTenths === null) return {};
+  return {
+    altBook: {
+      lineTenths: current.lineTenths,
+      americanPrice: current.americanPrice,
+      otherPrice: leg.altBook.otherPrice,
+    },
+  };
+}
+
+/**
  * Rewrite the slip's legs to the prices the server just quoted back in a 409
  * LINE_CHANGED.
  *
@@ -275,13 +299,14 @@ export function lineChangeIsAcceptable(details: LineChangedDetails): boolean {
  */
 export function applyLineChange(slip: Slip, details: LineChangedDetails): Slip {
   const byKey = new Map(
-    details.legs.map((leg) => [`${leg.gameId}|${leg.market}|${leg.side}`, leg.current]),
+    details.legs.map((leg) => [`${leg.gameId}|${leg.market}|${leg.side}`, leg]),
   );
   const legs = slip.legs.map((leg) => {
-    const current = byKey.get(`${leg.gameId}|${leg.market}|${leg.side}`);
+    const changed = byKey.get(`${leg.gameId}|${leg.market}|${leg.side}`);
+    const current = changed?.current;
     // `undefined`: the server did not flag this leg. `null`: the market is gone,
     // and there is no new price to move to — leave it for the user to remove.
-    if (current === undefined || current === null) return leg;
+    if (changed === undefined || current === undefined || current === null) return leg;
     if (current.americanPrice === leg.americanPrice && current.lineTenths === leg.lineTenths) {
       return leg;
     }
@@ -291,6 +316,10 @@ export function applyLineChange(slip: Slip, details: LineChangedDetails): Slip {
       lineTenths,
       americanPrice: current.americanPrice,
       label: pickLabel(leg.market, leg.side, lineTenths, leg.homeAbbr, leg.awayAbbr),
+      // RE-ANCHOR THE LADDER (PLAN.md §5.2e). The book moved, so the numbers
+      // the picker was priced from are stale — and on an ordinary leg a stale
+      // `altBook` would make the new book line read as an "alternate" one.
+      ...reanchored(leg, changed.book, current),
     };
   });
   // Identity in, identity out when nothing moved: the preview is memoised on

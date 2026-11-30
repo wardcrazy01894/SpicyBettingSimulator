@@ -1076,7 +1076,11 @@ book that moved (which re-prices every rung) is the ordinary
 tables differ from the server's. A rung that is off the ladder — too far from
 the book's current line, a league without one, a book spread that is not on the
 half-point grid — is `409 MARKET_UNAVAILABLE`. A request for the book's own
-line is an ordinary leg. **No error code is added.**
+line is an ordinary leg. **No error code is added.** `LINE_CHANGED`'s
+`details.legs[i]` gains an optional `book` — the book's current spread from
+that leg's side (line, price, other side's price) — on any spread leg in a
+ladder league, because `current` on an alternate leg is the rung's price and
+does not say where the book went; the slip re-anchors its picker from it.
 
 **In the database it is an ordinary leg with a moved line.**
 `bet_legs.line_tenths` is the alternate line (what `gradeLeg` reads, rule 7),
@@ -4960,8 +4964,8 @@ ms`. `console.error` for 5xx, `console.warn` otherwise; never a body, token or
   error code, route, constant or API field is added or changed**:
   `DUPLICATE_GAME_IN_PARLAY` now covers all three backstops.
 - **Alternate spreads** (§5.2e, 2026-11-29) — no migration. Contract files:
-  `api-types.ts` gains the optional `PlaceBetLegRequest.altLineTenths` and
-  nothing else; `types.ts`, `errors.ts` and `constants.ts` are untouched (the
+  `api-types.ts` gains the optional `PlaceBetLegRequest.altLineTenths` and the
+  optional `LineChangedDetails.legs[i].book`, and nothing else; `types.ts`, `errors.ts` and `constants.ts` are untouched (the
   model and its three constants live in the new `src/shared/alt-lines.ts`).
   `validate.ts` gains the field's validation; `bets.ts` gains `altQuotePrice`
   inside `resolveLegSnapshots` and one refusal in `applyTease`. No error code,
