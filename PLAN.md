@@ -4296,7 +4296,7 @@ are reviewed side by side: `compatibility_date` in `wrangler.jsonc` is pinned to
 the newest date the workerd bundled with `@cloudflare/vitest-plugin` supports
 (since plugin 1.9.0 the plugin no longer depends on `wrangler` at all, so it and
 the top-level `wrangler` resolve the one workerd in `package-lock.json`; since
-PR #116 that is `1.20261127.1`, newer than the date, and the date is 2026-11-18 —
+PR #116 that is `1.20261127.1`, and the date is 2026-11-27 —
 `tests/unit/docs.spec.ts` asserts that this sentence quotes `wrangler.jsonc`'s
 date and that the date is not past the plugin's workerd in `package-lock.json`),
 and the plugin's peerDependencies bound the `vitest` major. Moving the date is
@@ -4334,7 +4334,17 @@ resolved as URLs, `import.meta` — the deployed bundle is one ES module with
 no `import`, `require` or `import.meta`) and `enable_request_signal`
 (`Request.signal` on the incoming request — the Worker reads no request
 signal and forwards no incoming `Request` to `fetch`; every subrequest is
-built from a URL string with its own `AbortSignal.timeout()`). The
+built from a URL string with its own `AbortSignal.timeout()`). 2026-11-18 →
+2026-11-27 (checked 2026-11-30, after #114 and then #116 moved the plugin to
+1.9.2 and 1.10.0 / workerd 1.20261123.1 and 1.20261127.1) crossed ONE enable
+date and one implied flag. The enable date is `nodejs_process_version_24`
+(2026-11-24; `process.version` reports Node.js 24 instead of 22), which
+requires `nodejs_compat` — `wrangler.jsonc` sets no `compatibility_flags`, and
+neither the source nor the deployed bundle reads `process.version`. The
+implied flag is `python_shared_standard_library`, implied by `python_workers`
+after 2026-11-19, moot for a TypeScript Worker. The next enable dates in that
+capnp are two flags at 2026-12-01, `wasm_source_url_support` and `temporal`,
+both outside the window. The
 worker test project loads `wrangler.jsonc`, so a date the bundled workerd
 refuses fails `npm test` before it can deploy.
 The three ceilings above are `ignore`
