@@ -73,6 +73,30 @@ export function isAltLeg(leg: SlipLeg): boolean {
   return leg.altBook !== undefined && leg.lineTenths !== leg.altBook.lineTenths;
 }
 
+/** Whether two legs' ladders are anchored to the same book numbers. */
+function sameAltBook(a: SlipLeg, b: SlipLeg): boolean {
+  const x = a.altBook;
+  const y = b.altBook;
+  if (x === undefined || y === undefined) return x === y;
+  return (
+    x.lineTenths === y.lineTenths &&
+    x.americanPrice === y.americanPrice &&
+    x.otherPrice === y.otherPrice
+  );
+}
+
+/**
+ * True when `leg` sits on an alternate rung OF THE LADDER THE BOARD IS SHOWING,
+ * i.e. its ladder is anchored to `bookLineTenths` and its own line is another
+ * rung. False for a leg on the book line, and — the case that matters — for a
+ * leg whose line merely differs because the board moved after it was added:
+ * that one is a stale ordinary pick, and the board treats it exactly as it
+ * always has (lit, and a tap takes it off).
+ */
+export function isAltRungOf(leg: SlipLeg, bookLineTenths: LineTenths | null): boolean {
+  return isAltLeg(leg) && leg.altBook?.lineTenths === bookLineTenths;
+}
+
 /** The `SpreadMarket` an `AltBook` was cut from, or null for a non-spread side. */
 function spreadOf(leg: SlipLeg): SpreadMarket | null {
   const book = leg.altBook;
@@ -177,6 +201,17 @@ export type SlipAction =
   /** Move the BOARD to another league. The slip is untouched. */
   | { readonly type: 'SET_BOARD'; readonly league: League }
   | { readonly type: 'TOGGLE_LEG'; readonly leg: SlipLeg; readonly maxLegs: number }
+  | {
+      /**
+       * Pick one rung of a spread's alternate ladder straight from the board:
+       * adds `leg` at `lineTenths`, moves it there if it is already in the
+       * slip, or removes it when that rung is the one already picked.
+       */
+      readonly type: 'PICK_ALT_LINE';
+      readonly leg: SlipLeg;
+      readonly lineTenths: LineTenths;
+      readonly maxLegs: number;
+    }
   | {
       readonly type: 'REMOVE_LEG';
       readonly gameId: string;
@@ -383,6 +418,49 @@ export function slipReducer(state: SlipState, action: SlipAction): SlipState {
       // An unknown leg or a rung off the ladder changes nothing at all.
       if (legs.every((leg, index) => leg === slip.legs[index])) return state;
       return withSlip(state, { ...slip, legs });
+    }
+
+    case 'PICK_ALT_LINE': {
+      // A tap on one rung of a game card's alternate-spread panel (§5.2e):
+      // the board's way of doing TOGGLE_LEG + SET_ALT_LINE in one move.
+      const { slip } = state;
+      if (slip.mode === 'teaser') return state; // the panel is disabled there
+      const key = legKey(action.leg);
+      const held = slip.legs.find((l) => legKey(l) === key);
+      // `action.leg` carries the book's numbers AS THE BOARD SHOWS THEM NOW.
+      // A held leg anchored to the same numbers is simply moved; one anchored
+      // to an older book line (the board moved under the slip) is REPLACED by
+      // the fresh leg, so the rung is priced from the ladder on screen and
+      // never from the stale one.
+      const current = held !== undefined && sameAltBook(held, action.leg) ? held : undefined;
+      // The rung already picked: a second tap takes the pick back off, the
+      // way a second tap on a board price does. Judged on the book LINE alone
+      // — the same test the panel lights a rung by — so a lit rung always
+      // deselects, even when only the book's prices have moved since.
+      if (
+        held?.lineTenths === action.lineTenths &&
+        held.altBook?.lineTenths === action.leg.altBook?.lineTenths
+      ) {
+        const legs = slip.legs.filter((l) => l !== held);
+        return withSlip(state, { ...slip, legs, mode: modeFor(legs, slip.mode) });
+      }
+      const picked = atRung(current ?? action.leg, action.lineTenths);
+      // Off the ladder (and not the book line the leg arrives on): nothing.
+      if (picked.lineTenths !== action.lineTenths) return state;
+      if (held !== undefined) {
+        // Same pick, another rung: it keeps its place in the slip.
+        const legs = slip.legs.map((l) => (l === held ? picked : l));
+        return withSlip(state, { ...slip, legs });
+      }
+      // A new pick REPLACES whatever holds the game's side slot — the other
+      // side of the spread, or its moneyline. Never the middle shortcut: an
+      // alternate line cannot be teased, so this tap is never a teaser.
+      const others = slip.legs.filter((l) => !legsConflict(l, picked));
+      if (others.length >= action.maxLegs) {
+        return { ...state, notice: parlayFullNotice(action.maxLegs) };
+      }
+      const legs = [...others, picked];
+      return withSlip(state, { ...slip, legs, mode: modeFor(legs, slip.mode) });
     }
 
     case 'REMOVE_LEG': {

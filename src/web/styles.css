@@ -566,6 +566,48 @@ abbr.help {
   color: var(--text);
 }
 
+/*
+ * The card's alternate-spread section (AltSpreadPanel.tsx, PLAN.md §5.2e): a
+ * quiet toggle, then two columns — away, home — of line + price buttons, one
+ * row per number.
+ */
+.alt-spread {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alt-toggle {
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.alt-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px 6px;
+}
+
+/* A row's two buttons sit straight in the grid's two columns. */
+.alt-row {
+  display: contents;
+}
+
+.alt-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 12px;
+}
+
+.alt-btn-empty {
+  visibility: hidden;
+}
+
 /* -------------------------------------------------------------- bet cards */
 
 .bet-head {

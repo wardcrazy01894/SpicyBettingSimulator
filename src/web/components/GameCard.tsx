@@ -13,6 +13,7 @@ import { useState } from 'react';
 import type { ReactElement } from 'react';
 
 import { AdminVoidGame } from './AdminVoidGame.js';
+import { AltSpreadPanel } from './AltSpreadPanel.js';
 import { ErrorBanner } from './ErrorBanner.js';
 import { MarketButton } from './MarketButton.js';
 import { TeamRow } from './TeamRow.js';
@@ -29,6 +30,7 @@ import { cardOffersVoid } from '../lib/void-game.js';
 import { postAdminGameRefresh } from '../api/client.js';
 import { invalidate } from '../hooks/useResource.js';
 import { useBetSlip } from '../state/bet-slip.js';
+import { isAltRungOf } from '../state/slip-reducer.js';
 import { useSession } from '../state/session.js';
 import type { GameCard as GameCardData } from '../../shared/api-types.js';
 
@@ -164,6 +166,26 @@ export function GameCard(props: GameCardProps): ReactElement {
               // "Not offered" is the more useful reason when both apply: there
               // is no moneyline to tease in the first place.
               const hint = notOffered ? NO_ML_HINT : (unteasableHint ?? undefined);
+              // The spread cell shows the BOOK line, so it is lit only while
+              // the slip's pick is on that line. A pick moved to an alternate
+              // rung (§5.2e) is lit in the panel below instead.
+              const held = slip.legs.find(
+                (l) => l.gameId === game.id && l.market === cell.market && l.side === cell.side,
+              );
+              // ONLY a rung of the ladder this card is showing counts: a pick
+              // whose line differs because the board moved under the slip is
+              // a stale ordinary pick and keeps the old behaviour (lit; a tap
+              // takes it off). Never in a teaser, which holds no such rung —
+              // and only while the panel is on the card to light the rung:
+              // on a locked or stale card the cell is the one place left to
+              // show that the pick is in the slip.
+              const onAltRung =
+                held !== undefined &&
+                cell.market === 'spread' &&
+                !teasing &&
+                game.bettable &&
+                !stale &&
+                isAltRungOf(held, lineTenths);
               return (
                 <MarketButton
                   key={`${cell.market}:${cell.side}`}
@@ -173,7 +195,7 @@ export function GameCard(props: GameCardProps): ReactElement {
                   lineTenths={lineTenths}
                   price={quote?.americanPrice ?? null}
                   disabled={disabled}
-                  selected={slip.isSelected(game.id, cell.market, cell.side)}
+                  selected={held !== undefined && !onAltRung}
                   ariaLabel={label}
                   {...(hint === undefined ? {} : { disabledReason: hint })}
                   {...(notOffered ? { unavailableText: NO_ML_TEXT } : {})}
@@ -182,7 +204,7 @@ export function GameCard(props: GameCardProps): ReactElement {
                     // A spread with a ladder carries the book's numbers so the
                     // slip can offer its alternate lines (PLAN.md §5.2e).
                     const altBook = altBookFor(game.league, game.lines, cell.market, cell.side);
-                    slip.toggleLeg({
+                    const leg = {
                       ...(altBook === null ? {} : { altBook }),
                       gameId: game.id,
                       league: game.league,
@@ -194,12 +216,25 @@ export function GameCard(props: GameCardProps): ReactElement {
                       kickoffAt: game.kickoffAt,
                       homeAbbr: game.home.abbr,
                       awayAbbr: game.away.abbr,
-                    });
+                    };
+                    // A tap on the book line while the pick sits on an
+                    // alternate rung moves it back here; it does not drop it.
+                    // The BOARD's leg is sent, so the pick lands on the price
+                    // this cell shows.
+                    if (onAltRung && quote.lineTenths !== null) {
+                      slip.pickAltLine(leg, quote.lineTenths);
+                      return;
+                    }
+                    slip.toggleLeg(leg);
                   }}
                 />
               );
             })}
           </div>
+          {/* Every alternate spread, a column per team (PLAN.md §5.2e). Only
+              on a card that is taking bets; the panel hides itself for a
+              league or a line with no ladder. */}
+          {game.bettable && !stale && <AltSpreadPanel game={game} />}
         </>
       )}
     </article>

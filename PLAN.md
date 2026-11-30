@@ -1113,6 +1113,34 @@ ladder; a rung the book has since moved out of reach keeps its snapshot and
 the server answers for it. My Bets marks the leg "Alt · book −3.5" beside its
 price.
 
+**The game card (2026-11-29, the owner's request: "like DraftKings shows
+it").** A bettable card whose spread has a ladder carries a collapsed "Alt
+spreads" toggle (`AltSpreadPanel.tsx`). Open, it lists every rung in two
+columns, away and home, one row per number seen from both sides (away +4.5
+beside home −4.5), each a button with its line and price. A tap is
+`PICK_ALT_LINE`: it adds that pick at that line, moves a pick already in the
+slip, or — on the rung already picked — takes it back off. A new pick REPLACES
+whatever holds the game's side slot (the other side of the spread, or the
+moneyline) and never takes the middle shortcut, since an alternate line cannot
+be teased; in teaser mode every rung is disabled and says why. The card's main
+spread cell shows the book line, so it is lit only while the pick is on that
+line, and tapping it while the pick sits on another rung moves the pick back to
+the book line. The panel and the slip's dropdown write the same leg, so they
+cannot disagree.
+
+**When the board moves under the slip.** "On an alternate rung" means a rung of
+the ladder the card is SHOWING (`isAltRungOf`: the leg's `altBook` line is the
+board's line and its own line is another rung). A pick whose line differs only
+because the book moved after it was added is a stale ordinary pick: the main
+cell stays lit for it and a tap takes it off, exactly as before this panel
+existed, in every league and in teaser mode. A tap on a panel rung sends the
+board's own leg, and `PICK_ALT_LINE` REPLACES a held pick anchored to older
+book numbers with it, so the rung is priced from the ladder on screen and never
+from a stale one. Taking a pick back off is judged on the book LINE alone, the
+same test the panel lights a rung by, so a lit rung always deselects even when
+only the book's prices have moved. On a locked or stale card the panel is not
+shown, so the main cell is lit for any held spread pick, alternate or not.
+
 ### 5.3 Payout
 
 ```
