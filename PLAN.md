@@ -1113,7 +1113,7 @@ ladder; a rung the book has since moved out of reach keeps its snapshot and
 the server answers for it. My Bets marks the leg "Alt · book −3.5" beside its
 price.
 
-**The game card (2026-11-30, the owner's request: "like DraftKings shows
+**The game card (2026-11-29, the owner's request: "like DraftKings shows
 it").** A bettable card whose spread has a ladder carries a collapsed "Alt
 spreads" toggle (`AltSpreadPanel.tsx`). Open, it lists every rung in two
 columns, away and home, one row per number seen from both sides (away +4.5
@@ -1127,6 +1127,16 @@ spread cell shows the book line, so it is lit only while the pick is on that
 line, and tapping it while the pick sits on another rung moves the pick back to
 the book line. The panel and the slip's dropdown write the same leg, so they
 cannot disagree.
+
+**When the board moves under the slip.** "On an alternate rung" means a rung of
+the ladder the card is SHOWING (`isAltRungOf`: the leg's `altBook` line is the
+board's line and its own line is another rung). A pick whose line differs only
+because the book moved after it was added is a stale ordinary pick: the main
+cell stays lit for it and a tap takes it off, exactly as before this panel
+existed, in every league and in teaser mode. A tap on a panel rung sends the
+board's own leg, and `PICK_ALT_LINE` REPLACES a held pick anchored to older
+book numbers with it, so the rung is priced from the ladder on screen and never
+from a stale one.
 
 ### 5.3 Payout
 

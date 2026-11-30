@@ -73,6 +73,30 @@ export function isAltLeg(leg: SlipLeg): boolean {
   return leg.altBook !== undefined && leg.lineTenths !== leg.altBook.lineTenths;
 }
 
+/** Whether two legs' ladders are anchored to the same book numbers. */
+function sameAltBook(a: SlipLeg, b: SlipLeg): boolean {
+  const x = a.altBook;
+  const y = b.altBook;
+  if (x === undefined || y === undefined) return x === y;
+  return (
+    x.lineTenths === y.lineTenths &&
+    x.americanPrice === y.americanPrice &&
+    x.otherPrice === y.otherPrice
+  );
+}
+
+/**
+ * True when `leg` sits on an alternate rung OF THE LADDER THE BOARD IS SHOWING,
+ * i.e. its ladder is anchored to `bookLineTenths` and its own line is another
+ * rung. False for a leg on the book line, and — the case that matters — for a
+ * leg whose line merely differs because the board moved after it was added:
+ * that one is a stale ordinary pick, and the board treats it exactly as it
+ * always has (lit, and a tap takes it off).
+ */
+export function isAltRungOf(leg: SlipLeg, bookLineTenths: LineTenths | null): boolean {
+  return isAltLeg(leg) && leg.altBook?.lineTenths === bookLineTenths;
+}
+
 /** The `SpreadMarket` an `AltBook` was cut from, or null for a non-spread side. */
 function spreadOf(leg: SlipLeg): SpreadMarket | null {
   const book = leg.altBook;
@@ -403,21 +427,26 @@ export function slipReducer(state: SlipState, action: SlipAction): SlipState {
       if (slip.mode === 'teaser') return state; // the panel is disabled there
       const key = legKey(action.leg);
       const held = slip.legs.find((l) => legKey(l) === key);
-      if (held !== undefined) {
-        // The rung already picked: a second tap takes the pick back off, the
-        // way a second tap on a board price does. Another rung: move to it.
-        if (held.lineTenths === action.lineTenths) {
-          const legs = slip.legs.filter((l) => l !== held);
-          return withSlip(state, { ...slip, legs, mode: modeFor(legs, slip.mode) });
-        }
-        const moved = atRung(held, action.lineTenths);
-        if (moved === held) return state; // off the ladder
-        const legs = slip.legs.map((l) => (l === held ? moved : l));
-        return withSlip(state, { ...slip, legs });
+      // `action.leg` carries the book's numbers AS THE BOARD SHOWS THEM NOW.
+      // A held leg anchored to the same numbers is simply moved; one anchored
+      // to an older book line (the board moved under the slip) is REPLACED by
+      // the fresh leg, so the rung is priced from the ladder on screen and
+      // never from the stale one.
+      const current = held !== undefined && sameAltBook(held, action.leg) ? held : undefined;
+      // The rung already picked: a second tap takes the pick back off, the
+      // way a second tap on a board price does.
+      if (current?.lineTenths === action.lineTenths) {
+        const legs = slip.legs.filter((l) => l !== current);
+        return withSlip(state, { ...slip, legs, mode: modeFor(legs, slip.mode) });
       }
-      const picked = atRung(action.leg, action.lineTenths);
+      const picked = atRung(current ?? action.leg, action.lineTenths);
       // Off the ladder (and not the book line the leg arrives on): nothing.
       if (picked.lineTenths !== action.lineTenths) return state;
+      if (held !== undefined) {
+        // Same pick, another rung: it keeps its place in the slip.
+        const legs = slip.legs.map((l) => (l === held ? picked : l));
+        return withSlip(state, { ...slip, legs });
+      }
       // A new pick REPLACES whatever holds the game's side slot — the other
       // side of the spread, or its moneyline. Never the middle shortcut: an
       // alternate line cannot be teased, so this tap is never a teaser.

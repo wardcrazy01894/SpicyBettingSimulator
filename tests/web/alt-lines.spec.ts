@@ -19,6 +19,7 @@ import {
   altRungs,
   emptySlipState,
   isAltLeg,
+  isAltRungOf,
   parlayFullNotice,
   parseStoredSlip,
   serialiseSlip,
@@ -207,11 +208,60 @@ describe('PICK_ALT_LINE — a tap on the game card’s alternate-spread panel', 
 
   it('a tap on the book rung moves an alternate pick back to the book line', () => {
     const alt = pick(emptySlipState('nfl'), spreadLeg('g1'), -25);
-    const held = alt.slip.legs[0];
-    if (held === undefined) throw new Error('unreachable');
-    // What the card's main spread cell sends: the HELD leg and the book line.
-    const back = pick(alt, held, -35);
+    // What the card's main spread cell sends: the board's leg and its line.
+    const back = pick(alt, spreadLeg('g1'), -35);
+    expect(back.slip.legs).toHaveLength(1);
     expect(back.slip.legs[0]).toMatchObject({ lineTenths: -35, americanPrice: -110 });
+  });
+
+  describe('the board moved under the slip', () => {
+    /** The board's leg for home after the book moved to `homeTenths`. */
+    function movedLeg(homeTenths: number): SlipLeg {
+      const altBook = altBookFor('nfl', lines(homeTenths), 'spread', 'home');
+      if (altBook === null) throw new Error('unreachable');
+      return { ...spreadLeg('g1'), altBook, lineTenths: homeTenths, label: 'HOME moved' };
+    }
+
+    it('a rung tap REPLACES the stale pick, priced from the ladder on screen', () => {
+      // Held: -3.5 from the old book. The board now shows -4.5; tap its -2.5.
+      const stale = withLegs(spreadLeg('g1'), totalLeg('g2'));
+      const next = pick(stale, movedLeg(-45), -25);
+      expect(next.slip.legs.map((l) => l.gameId)).toEqual(['g1', 'g2']); // keeps its place
+      expect(next.slip.legs[0]).toMatchObject({
+        lineTenths: -25,
+        americanPrice: -180, // two points off -4.5, not one point off -3.5 (-159)
+        altBook: { lineTenths: -45, americanPrice: -110, otherPrice: -110 },
+      });
+    });
+
+    it('a tap on the rung equal to the stale line re-anchors it instead of removing it', () => {
+      const stale = withLegs(spreadLeg('g1'));
+      const next = pick(stale, movedLeg(-45), -35);
+      expect(next.slip.legs).toHaveLength(1);
+      expect(next.slip.legs[0]).toMatchObject({
+        lineTenths: -35,
+        altBook: { lineTenths: -45 },
+      });
+      const leg = next.slip.legs[0];
+      expect(leg !== undefined && isAltLeg(leg)).toBe(true);
+    });
+
+    it('isAltRungOf: only a rung of the ladder the board is showing', () => {
+      const onBook = spreadLeg('g1');
+      const alt = pick(emptySlipState('nfl'), spreadLeg('g1'), -25).slip.legs[0];
+      if (alt === undefined) throw new Error('unreachable');
+      expect(isAltRungOf(alt, -35)).toBe(true);
+      // On the book line: the main cell is lit and a tap toggles it off.
+      expect(isAltRungOf(onBook, -35)).toBe(false);
+      // The board moved (near or far): a stale ordinary pick, never "alt".
+      expect(isAltRungOf(onBook, -45)).toBe(false);
+      expect(isAltRungOf(onBook, -105)).toBe(false);
+      // An alternate pick whose book has since moved is stale too.
+      expect(isAltRungOf(alt, -45)).toBe(false);
+      // No ladder at all (MLB, a total): never.
+      expect(isAltRungOf(spreadLeg('g1', 'home', 'mlb'), -15)).toBe(false);
+      expect(isAltRungOf(totalLeg('g1'), 465)).toBe(false);
+    });
   });
 
   it('replaces the other side of the spread — never the middle shortcut', () => {

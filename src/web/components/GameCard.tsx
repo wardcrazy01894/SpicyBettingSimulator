@@ -30,6 +30,7 @@ import { cardOffersVoid } from '../lib/void-game.js';
 import { postAdminGameRefresh } from '../api/client.js';
 import { invalidate } from '../hooks/useResource.js';
 import { useBetSlip } from '../state/bet-slip.js';
+import { isAltRungOf } from '../state/slip-reducer.js';
 import { useSession } from '../state/session.js';
 import type { GameCard as GameCardData } from '../../shared/api-types.js';
 
@@ -171,8 +172,15 @@ export function GameCard(props: GameCardProps): ReactElement {
               const held = slip.legs.find(
                 (l) => l.gameId === game.id && l.market === cell.market && l.side === cell.side,
               );
+              // ONLY a rung of the ladder this card is showing counts: a pick
+              // whose line differs because the board moved under the slip is
+              // a stale ordinary pick and keeps the old behaviour (lit; a tap
+              // takes it off). Never in a teaser, which holds no such rung.
               const onAltRung =
-                held !== undefined && cell.market === 'spread' && held.lineTenths !== lineTenths;
+                held !== undefined &&
+                cell.market === 'spread' &&
+                !teasing &&
+                isAltRungOf(held, lineTenths);
               return (
                 <MarketButton
                   key={`${cell.market}:${cell.side}`}
@@ -191,13 +199,7 @@ export function GameCard(props: GameCardProps): ReactElement {
                     // A spread with a ladder carries the book's numbers so the
                     // slip can offer its alternate lines (PLAN.md §5.2e).
                     const altBook = altBookFor(game.league, game.lines, cell.market, cell.side);
-                    // A tap on the book line while the pick sits on an
-                    // alternate rung moves it back here; it does not drop it.
-                    if (onAltRung && quote.lineTenths !== null) {
-                      slip.pickAltLine(held, quote.lineTenths);
-                      return;
-                    }
-                    slip.toggleLeg({
+                    const leg = {
                       ...(altBook === null ? {} : { altBook }),
                       gameId: game.id,
                       league: game.league,
@@ -209,7 +211,16 @@ export function GameCard(props: GameCardProps): ReactElement {
                       kickoffAt: game.kickoffAt,
                       homeAbbr: game.home.abbr,
                       awayAbbr: game.away.abbr,
-                    });
+                    };
+                    // A tap on the book line while the pick sits on an
+                    // alternate rung moves it back here; it does not drop it.
+                    // The BOARD's leg is sent, so the pick lands on the price
+                    // this cell shows.
+                    if (onAltRung && quote.lineTenths !== null) {
+                      slip.pickAltLine(leg, quote.lineTenths);
+                      return;
+                    }
+                    slip.toggleLeg(leg);
                   }}
                 />
               );

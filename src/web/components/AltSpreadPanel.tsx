@@ -52,15 +52,22 @@ function bookLeg(game: GameCard, side: SpreadSide): SlipLeg | null {
 export function AltSpreadPanel(props: { readonly game: GameCard }): ReactElement {
   const { game } = props;
   const slip = useBetSlip();
-  const picked = (side: SpreadSide): number | null =>
-    slip.legs.find((l) => l.gameId === game.id && l.market === 'spread' && l.side === side)
-      ?.lineTenths ?? null;
-  const pickedAway = picked('away');
-  const pickedHome = picked('home');
-
   const spread = game.lines?.spread ?? null;
   const awayLeg = bookLeg(game, 'away');
   const homeLeg = bookLeg(game, 'home');
+  // The rung to light for a side: the slip's line for that pick — but only
+  // while the pick is anchored to the book line THIS card shows. A pick left
+  // over from an older book line is not a rung of this ladder; the main
+  // spread cell stays lit for it instead, and a tap here re-prices it.
+  const picked = (side: SpreadSide, book: SlipLeg | null): number | null => {
+    const held = slip.legs.find(
+      (l) => l.gameId === game.id && l.market === 'spread' && l.side === side,
+    );
+    if (held === undefined || book === null) return null;
+    return held.altBook?.lineTenths === book.lineTenths ? held.lineTenths : null;
+  };
+  const pickedAway = picked('away', awayLeg);
+  const pickedHome = picked('home', homeLeg);
   // Open whenever the slip holds an alternate line here — so a reload (the slip
   // is rehydrated after the first render) or an edit does not hide the pick
   // behind a closed section — until the user says otherwise with the toggle.
