@@ -37,6 +37,11 @@ export interface BetSlipApi extends BetSlipState {
   readonly setTeaserPoints: (pointsTenths: number) => void;
   /** Move a spread leg to another rung of its alternate ladder (PLAN.md §5.2e). */
   readonly setAltLine: (gameId: string, side: Side, lineTenths: number) => void;
+  /**
+   * A tap on one rung of a game card's alternate-spread panel: adds `leg` at
+   * that line, moves it there, or takes it off when it is already there.
+   */
+  readonly pickAltLine: (leg: SlipLeg, lineTenths: number) => void;
   readonly setStakeCents: (cents: Cents) => void;
   readonly isSelected: (gameId: string, market: Market, side: Side) => boolean;
   readonly preview: SlipPreview;

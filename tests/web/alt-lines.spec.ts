@@ -19,6 +19,7 @@ import {
   altRungs,
   emptySlipState,
   isAltLeg,
+  parlayFullNotice,
   parseStoredSlip,
   serialiseSlip,
   slipReducer,
@@ -167,6 +168,81 @@ describe('SET_ALT_LINE', () => {
     const parlay = move(withLegs(spreadLeg('g1'), totalLeg('g1')), -25);
     expect(parlay.slip.mode).toBe('parlay');
     expect(parlay.slip.legs.map((l) => l.americanPrice)).toEqual([-159, -110]);
+  });
+});
+
+describe('PICK_ALT_LINE — a tap on the game card’s alternate-spread panel', () => {
+  function pick(state: SlipState, leg: SlipLeg, lineTenths: number, maxLegs = MAX_LEGS): SlipState {
+    return slipReducer(state, { type: 'PICK_ALT_LINE', leg, lineTenths, maxLegs });
+  }
+
+  it('adds the pick at that rung, straight from an empty slip', () => {
+    const state = pick(emptySlipState('nfl'), spreadLeg('g1'), -25);
+    expect(state.slip.mode).toBe('straight');
+    expect(state.slip.legs).toHaveLength(1);
+    expect(state.slip.legs[0]).toMatchObject({
+      lineTenths: -25,
+      americanPrice: -159,
+      label: 'HOME -2.5',
+    });
+  });
+
+  it('the book rung adds an ordinary leg', () => {
+    const leg = pick(emptySlipState('nfl'), spreadLeg('g1'), -35).slip.legs[0];
+    expect(leg).toMatchObject({ lineTenths: -35, americanPrice: -110 });
+    expect(leg !== undefined && isAltLeg(leg)).toBe(false);
+  });
+
+  it('moves a pick already in the slip, keeping its place, and a second tap removes it', () => {
+    const held = withLegs(spreadLeg('g1'), totalLeg('g2'));
+    const moved = pick(held, spreadLeg('g1'), -45);
+    expect(moved.slip.legs.map((l) => [l.gameId, l.lineTenths, l.americanPrice])).toEqual([
+      ['g1', -45, 102],
+      ['g2', 455, -110],
+    ]);
+    const removed = pick(moved, spreadLeg('g1'), -45);
+    expect(removed.slip.legs.map((l) => l.gameId)).toEqual(['g2']);
+    expect(removed.slip.mode).toBe('straight');
+  });
+
+  it('a tap on the book rung moves an alternate pick back to the book line', () => {
+    const alt = pick(emptySlipState('nfl'), spreadLeg('g1'), -25);
+    const held = alt.slip.legs[0];
+    if (held === undefined) throw new Error('unreachable');
+    // What the card's main spread cell sends: the HELD leg and the book line.
+    const back = pick(alt, held, -35);
+    expect(back.slip.legs[0]).toMatchObject({ lineTenths: -35, americanPrice: -110 });
+  });
+
+  it('replaces the other side of the spread — never the middle shortcut', () => {
+    const state = pick(withLegs(spreadLeg('g1')), spreadLeg('g1', 'away'), 45);
+    expect(state.slip.mode).toBe('straight');
+    expect(state.slip.legs).toHaveLength(1);
+    expect(state.slip.legs[0]).toMatchObject({ side: 'away', lineTenths: 45, americanPrice: -125 });
+  });
+
+  it('adds beside the same game’s total, as a parlay', () => {
+    const state = pick(withLegs(totalLeg('g1')), spreadLeg('g1'), -25);
+    expect(state.slip.mode).toBe('parlay');
+    expect(state.slip.legs.map((l) => l.market)).toEqual(['total', 'spread']);
+  });
+
+  it('changes nothing for a rung off the ladder, or in teaser mode', () => {
+    const empty = emptySlipState('nfl');
+    expect(pick(empty, spreadLeg('g1'), -90)).toBe(empty);
+    expect(pick(empty, spreadLeg('g1', 'home', 'mlb'), -25)).toBe(empty);
+    const teaser = slipReducer(withLegs(spreadLeg('g1'), spreadLeg('g2')), {
+      type: 'SET_MODE',
+      mode: 'teaser',
+    });
+    expect(pick(teaser, spreadLeg('g3'), -25)).toBe(teaser);
+  });
+
+  it('refuses a new pick when the slip is full, and says so', () => {
+    const full = withLegs(spreadLeg('g1'), spreadLeg('g2'));
+    const state = pick(full, spreadLeg('g3'), -25, 2);
+    expect(state.slip).toBe(full.slip);
+    expect(state.notice).toBe(parlayFullNotice(2));
   });
 });
 

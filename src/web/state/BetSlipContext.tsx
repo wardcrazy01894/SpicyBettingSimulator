@@ -145,6 +145,15 @@ export function BetSlipProvider(props: { children: ReactNode }): ReactElement {
     dispatch({ type: 'SET_ALT_LINE', gameId, side, lineTenths });
   }, []);
 
+  const pickAltLine = useCallback(
+    (leg: SlipLeg, lineTenths: number) => {
+      setLineChange(null);
+      setLastError(null);
+      dispatch({ type: 'PICK_ALT_LINE', leg, lineTenths, maxLegs });
+    },
+    [maxLegs],
+  );
+
   const setStakeCents = useCallback((cents: Cents) => {
     setLastError(null);
     dispatch({ type: 'SET_STAKE', stakeCents: cents });
@@ -257,6 +266,7 @@ export function BetSlipProvider(props: { children: ReactNode }): ReactElement {
       setMode,
       setTeaserPoints,
       setAltLine,
+      pickAltLine,
       setStakeCents,
       isSelected,
       preview,
@@ -285,6 +295,7 @@ export function BetSlipProvider(props: { children: ReactNode }): ReactElement {
       setMode,
       setTeaserPoints,
       setAltLine,
+      pickAltLine,
       setStakeCents,
       isSelected,
       preview,

@@ -1113,6 +1113,21 @@ ladder; a rung the book has since moved out of reach keeps its snapshot and
 the server answers for it. My Bets marks the leg "Alt · book −3.5" beside its
 price.
 
+**The game card (2026-11-30, the owner's request: "like DraftKings shows
+it").** A bettable card whose spread has a ladder carries a collapsed "Alt
+spreads" toggle (`AltSpreadPanel.tsx`). Open, it lists every rung in two
+columns, away and home, one row per number seen from both sides (away +4.5
+beside home −4.5), each a button with its line and price. A tap is
+`PICK_ALT_LINE`: it adds that pick at that line, moves a pick already in the
+slip, or — on the rung already picked — takes it back off. A new pick REPLACES
+whatever holds the game's side slot (the other side of the spread, or the
+moneyline) and never takes the middle shortcut, since an alternate line cannot
+be teased; in teaser mode every rung is disabled and says why. The card's main
+spread cell shows the book line, so it is lit only while the pick is on that
+line, and tapping it while the pick sits on another rung moves the pick back to
+the book line. The panel and the slip's dropdown write the same leg, so they
+cannot disagree.
+
 ### 5.3 Payout
 
 ```
