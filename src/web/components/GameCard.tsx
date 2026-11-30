@@ -175,11 +175,16 @@ export function GameCard(props: GameCardProps): ReactElement {
               // ONLY a rung of the ladder this card is showing counts: a pick
               // whose line differs because the board moved under the slip is
               // a stale ordinary pick and keeps the old behaviour (lit; a tap
-              // takes it off). Never in a teaser, which holds no such rung.
+              // takes it off). Never in a teaser, which holds no such rung —
+              // and only while the panel is on the card to light the rung:
+              // on a locked or stale card the cell is the one place left to
+              // show that the pick is in the slip.
               const onAltRung =
                 held !== undefined &&
                 cell.market === 'spread' &&
                 !teasing &&
+                game.bettable &&
+                !stale &&
                 isAltRungOf(held, lineTenths);
               return (
                 <MarketButton

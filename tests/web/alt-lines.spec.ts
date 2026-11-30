@@ -246,6 +246,21 @@ describe('PICK_ALT_LINE — a tap on the game card’s alternate-spread panel', 
       expect(leg !== undefined && isAltLeg(leg)).toBe(true);
     });
 
+    it('a lit rung still deselects when only the book PRICES moved', () => {
+      // Picked -2.5 off a -3.5 (-110/-110) book; the book is now -3.5 at
+      // -120/+100. The panel lights -2.5 by the book line, so the tap removes.
+      const alt = pick(emptySlipState('nfl'), spreadLeg('g1'), -25);
+      const repriced: SlipLeg = {
+        ...spreadLeg('g1'),
+        americanPrice: -120,
+        altBook: { lineTenths: -35, americanPrice: -120, otherPrice: 100 },
+      };
+      expect(pick(alt, repriced, -25).slip.legs).toEqual([]);
+      // Another rung on the re-priced book: replaced, priced from it.
+      const moved = pick(alt, repriced, -45).slip.legs[0];
+      expect(moved).toMatchObject({ lineTenths: -45, altBook: repriced.altBook });
+    });
+
     it('isAltRungOf: only a rung of the ladder the board is showing', () => {
       const onBook = spreadLeg('g1');
       const alt = pick(emptySlipState('nfl'), spreadLeg('g1'), -25).slip.legs[0];

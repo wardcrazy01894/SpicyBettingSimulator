@@ -1136,7 +1136,10 @@ cell stays lit for it and a tap takes it off, exactly as before this panel
 existed, in every league and in teaser mode. A tap on a panel rung sends the
 board's own leg, and `PICK_ALT_LINE` REPLACES a held pick anchored to older
 book numbers with it, so the rung is priced from the ladder on screen and never
-from a stale one.
+from a stale one. Taking a pick back off is judged on the book LINE alone, the
+same test the panel lights a rung by, so a lit rung always deselects even when
+only the book's prices have moved. On a locked or stale card the panel is not
+shown, so the main cell is lit for any held spread pick, alternate or not.
 
 ### 5.3 Payout
 

@@ -434,9 +434,14 @@ export function slipReducer(state: SlipState, action: SlipAction): SlipState {
       // never from the stale one.
       const current = held !== undefined && sameAltBook(held, action.leg) ? held : undefined;
       // The rung already picked: a second tap takes the pick back off, the
-      // way a second tap on a board price does.
-      if (current?.lineTenths === action.lineTenths) {
-        const legs = slip.legs.filter((l) => l !== current);
+      // way a second tap on a board price does. Judged on the book LINE alone
+      // — the same test the panel lights a rung by — so a lit rung always
+      // deselects, even when only the book's prices have moved since.
+      if (
+        held?.lineTenths === action.lineTenths &&
+        held.altBook?.lineTenths === action.leg.altBook?.lineTenths
+      ) {
+        const legs = slip.legs.filter((l) => l !== held);
         return withSlip(state, { ...slip, legs, mode: modeFor(legs, slip.mode) });
       }
       const picked = atRung(current ?? action.leg, action.lineTenths);
