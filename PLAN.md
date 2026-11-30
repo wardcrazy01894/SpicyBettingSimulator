@@ -4292,14 +4292,22 @@ standing rule that dependency-bump PRs also get an adversarial review.
 `.github/dependabot.yml` proposes the bumps (weekly, Monday 06:00 ET): minor and
 patch bumps arrive as ONE grouped PR, majors one PR each, GitHub Actions as one
 PR, and `wrangler` + `@cloudflare/*` as one PR so the two toolchain constraints
-are reviewed side by side: `compatibility_date` in `wrangler.jsonc` is pinned to
-the newest date the workerd bundled with `@cloudflare/vitest-plugin` supports
+are reviewed side by side: `compatibility_date` in `wrangler.jsonc` must not be
+NEWER than the workerd bundled with `@cloudflare/vitest-plugin` accepts
 (since plugin 1.9.0 the plugin no longer depends on `wrangler` at all, so it and
-the top-level `wrangler` resolve the one workerd in `package-lock.json`; since
-PR #116 that is `1.20261127.1`, and the date is 2026-11-27 —
+the top-level `wrangler` resolve the one workerd in `package-lock.json`, whose
+version is deliberately not quoted here because it changes most weeks;
+the date is 2026-11-27 —
 `tests/unit/docs.spec.ts` asserts that this sentence quotes `wrangler.jsonc`'s
 date and that the date is not past the plugin's workerd in `package-lock.json`),
-and the plugin's peerDependencies bound the `vitest` major. Moving the date is
+and the plugin's peerDependencies bound the `vitest` major. That is a CEILING,
+not a target: a date older than the bundled workerd is fine, and a
+Cloudflare-group bump that raises the workerd does NOT call for a date move or
+a follow-up. (Until 2026-11-30 the rule was "pinned to the newest date the
+bundled workerd supports", which meant a date-chase PR and a production runtime
+change after nearly every weekly bump — five in seven weeks — for no benefit.)
+Move the date deliberately: when a flag behind it is wanted, or about once a
+quarter so the window to read stays small. Moving the date is
 a PRODUCTION RUNTIME change, not a dependency bump, so it gets its own PR and
 its own reading of workerd's `src/workerd/io/compatibility-date.capnp` at the
 bundled tag for every `compatEnableDate` AND `impliedByAfterDate` inside the

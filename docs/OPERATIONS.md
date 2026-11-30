@@ -551,7 +551,8 @@ its own; a NEW name is the thing to look at.
 Reviewing a Cloudflare-group PR means checking two constraints, both in PLAN §15: `compatibility_date`
 in `wrangler.jsonc` must not be newer than the workerd bundled with `@cloudflare/vitest-plugin`
 (the plugin refuses it with `ERR_RUNTIME_FAILURE` and `npm run test:worker` fails; a date later than
-today's fails differently, `ERR_FUTURE_COMPATIBILITY_DATE`), and the plugin's `peerDependencies` pin
+today's fails differently, `ERR_FUTURE_COMPATIBILITY_DATE`; an OLDER date is fine, and a bump that
+raises the bundled workerd needs no date move and no doc edit — PLAN §15), and the plugin's `peerDependencies` pin
 the `vitest` major. If a plugin bump widens that peer to a vitest major we currently ignore, the PR
 arrives red and the fix is to lift the `vitest` ceiling in BOTH `dependabot.yml` and PLAN §15 — not
 to rerun CI.
