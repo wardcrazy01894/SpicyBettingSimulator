@@ -137,6 +137,14 @@ export function BetSlipProvider(props: { children: ReactNode }): ReactElement {
     dispatch({ type: 'SET_TEASER_POINTS', pointsTenths });
   }, []);
 
+  const setAltLine = useCallback((gameId: string, side: Side, lineTenths: number) => {
+    // The price on screen changes, so a pending "the line moved" prompt and
+    // the last error no longer describe this slip.
+    setLineChange(null);
+    setLastError(null);
+    dispatch({ type: 'SET_ALT_LINE', gameId, side, lineTenths });
+  }, []);
+
   const setStakeCents = useCallback((cents: Cents) => {
     setLastError(null);
     dispatch({ type: 'SET_STAKE', stakeCents: cents });
@@ -248,6 +256,7 @@ export function BetSlipProvider(props: { children: ReactNode }): ReactElement {
       clear,
       setMode,
       setTeaserPoints,
+      setAltLine,
       setStakeCents,
       isSelected,
       preview,
@@ -275,6 +284,7 @@ export function BetSlipProvider(props: { children: ReactNode }): ReactElement {
       clear,
       setMode,
       setTeaserPoints,
+      setAltLine,
       setStakeCents,
       isSelected,
       preview,

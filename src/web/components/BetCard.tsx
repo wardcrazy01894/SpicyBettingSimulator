@@ -115,7 +115,7 @@ export function BetCard(props: BetCardProps): ReactElement {
 
       <ul className="bet-legs">
         {bet.legs.map((leg) => (
-          <BetLegRow key={leg.id} leg={leg} />
+          <BetLegRow key={leg.id} leg={leg} teaser={bet.betType === 'teaser'} />
         ))}
       </ul>
 

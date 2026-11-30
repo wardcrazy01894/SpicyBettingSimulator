@@ -18,8 +18,17 @@ import type { BetLegView } from '../../shared/api-types.js';
  * rather than a price (the bet is priced once, from the card), so the price slot
  * shows the movement instead; printing "+100" there would be a lie.
  */
-export function BetLegRow(props: { readonly leg: BetLegView }): ReactElement {
-  const { leg } = props;
+export function BetLegRow(props: {
+  readonly leg: BetLegView;
+  /**
+   * Whether the leg belongs to a TEASER. A moved line means two different
+   * things (PLAN.md §5.2e): on a teaser the leg has no price of its own, so the
+   * movement is shown instead; on any other bet it is an ALTERNATE spread, whose
+   * price is real and is what the leg pays.
+   */
+  readonly teaser: boolean;
+}): ReactElement {
+  const { leg, teaser } = props;
   const grade = leg.result ?? leg.projected;
   const score =
     leg.game.homeScore === null || leg.game.awayScore === null
@@ -37,8 +46,16 @@ export function BetLegRow(props: { readonly leg: BetLegView }): ReactElement {
         <span className="bet-leg-pick">
           {pickLabel(leg.market, leg.side, leg.lineTenths, leg.homeAbbr, leg.awayAbbr)}
         </span>
+        {bookLine !== null && !teaser && (
+          <span
+            className="chip chip-quiet"
+            title={`Book line ${formatLineTenths(bookLine, signed)}`}
+          >
+            Alt · book {formatLineTenths(bookLine, signed)}
+          </span>
+        )}
         <span className="bet-leg-price">
-          {bookLine === null || leg.lineTenths === null
+          {bookLine === null || leg.lineTenths === null || !teaser
             ? formatAmerican(leg.americanPrice)
             : `${formatLineTenths(bookLine, signed)} → ${formatLineTenths(leg.lineTenths, signed)}`}
         </span>

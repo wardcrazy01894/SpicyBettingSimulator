@@ -30,6 +30,7 @@ import { formatCents, formatLineTenths } from '../../shared/validate.js';
 import {
   LEAGUE_BADGE,
   MARKET_LABEL,
+  altRungLabel,
   hasSameGameLegs,
   teaserPointsLabel,
   teaserTierOptionLabel,
@@ -37,6 +38,7 @@ import {
 import { useBetSlip } from '../state/bet-slip.js';
 import { useConfig } from '../state/config.js';
 import { teaseText } from '../state/slip-preview.js';
+import { altRungs, isAltLeg } from '../state/slip-reducer.js';
 import type { SlipMode } from '../state/slip-reducer.js';
 import type { LineTenths } from '../../shared/types.js';
 
@@ -171,7 +173,31 @@ export function BetSlip(): ReactElement {
                     {LEAGUE_BADGE[leg.league]}
                   </span>
                   <span className="slip-leg-pick">{leg.label}</span>
-                  <span className="slip-leg-market">{MARKET_LABEL[leg.market]}</span>
+                  <span className="slip-leg-market">
+                    {isAltLeg(leg) && leg.altBook !== undefined
+                      ? `Alt spread · book ${formatLineTenths(leg.altBook.lineTenths, true)}`
+                      : MARKET_LABEL[leg.market]}
+                  </span>
+                  {/* The alternate ladder (PLAN.md §5.2e): every rung within 5
+                      points of the book line, each with its own price. Hidden
+                      in a teaser, which moves the BOOK line and pays off the
+                      card. */}
+                  {!teasing && altRungs(leg).length > 1 && (
+                    <select
+                      className="week-select slip-leg-alt"
+                      aria-label={`Line for ${leg.label}`}
+                      value={String(leg.lineTenths)}
+                      onChange={(event) => {
+                        slip.setAltLine(leg.gameId, leg.side, Number(event.target.value));
+                      }}
+                    >
+                      {altRungs(leg).map((rung) => (
+                        <option key={rung.lineTenths} value={String(rung.lineTenths)}>
+                          {altRungLabel(rung, leg.altBook?.lineTenths ?? null)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 <span className="slip-leg-price">
                   {teasing

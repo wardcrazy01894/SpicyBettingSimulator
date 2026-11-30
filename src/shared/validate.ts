@@ -27,6 +27,7 @@ import {
   isTeaserPoints,
 } from './constants.js';
 import type { TeaserPointsTenths } from './constants.js';
+import { ALT_SPREAD_STEP_TENTHS } from './alt-lines.js';
 import type { BugReportRequest, PlaceBetLegRequest, PlaceBetRequest } from './api-types.js';
 import { LEAGUES } from './types.js';
 import type {
@@ -309,11 +310,39 @@ function validateLeg(raw: unknown, index: number): ValidationResult<PlaceBetLegI
   }
   const expected = validateExpected(raw['expected'], market, `${f}.expected`);
   if (!expected.ok) return expected;
-  return good(
-    expected.value === undefined
-      ? { gameId, market, side }
-      : { gameId, market, side, expected: expected.value },
-  );
+  const alt = validateAltLine(raw['altLineTenths'], market, `${f}.altLineTenths`);
+  if (!alt.ok) return alt;
+  return good({
+    gameId,
+    market,
+    side,
+    ...(alt.value === undefined ? {} : { altLineTenths: alt.value }),
+    ...(expected.value === undefined ? {} : { expected: expected.value }),
+  });
+}
+
+/**
+ * `altLineTenths` (PLAN.md §5.2e): optional, a SPREAD leg only, an integer on
+ * the half-point grid. How far it may sit from the book's line is the server's
+ * to judge — it needs the current line — and is `MARKET_UNAVAILABLE` there.
+ */
+function validateAltLine(
+  raw: unknown,
+  market: Market,
+  field: string,
+): ValidationResult<LineTenths | undefined> {
+  const value = raw ?? undefined; // null behaves like absent, as inviteCode does
+  if (value === undefined) return good(undefined);
+  if (market !== 'spread') return bad('only a spread has alternate lines', field);
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    Math.abs(value) > MAX_ABS_LINE_TENTHS ||
+    value % ALT_SPREAD_STEP_TENTHS !== 0
+  ) {
+    return bad('altLineTenths must be a half-point line (tenths of a point)', field);
+  }
+  return good(value);
 }
 
 /** `teaserPoints`: required iff the bet is a teaser, rejected otherwise. */
@@ -402,6 +431,11 @@ export function validatePlaceBet(body: unknown): ValidationResult<PlaceBetInput>
       // Field is `legs[i].market`, per the spec: the offending leg is the one
       // the slip has to grey out, and "market" is what the user would change.
       return bad('a teaser leg must be a spread or a total', `legs[${String(i)}].market`);
+    }
+    if (betType === 'teaser' && leg.value.altLineTenths !== undefined) {
+      // A teaser moves the BOOK's line and is priced off the card; an
+      // alternate line has its own price, which the card would throw away.
+      return bad('an alternate line cannot be teased', `legs[${String(i)}].altLineTenths`);
     }
     // Same-game legs are legal (M11) up to one per slot; the LATER leg is the
     // one named, on `market`, because the market is what the user would change.

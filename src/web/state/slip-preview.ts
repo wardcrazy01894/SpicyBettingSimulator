@@ -24,6 +24,7 @@ import {
 import { formatLineTenths, isTeasableLeague, validatePlaceBet } from '../../shared/validate.js';
 import { messageForCode } from '../api/messages.js';
 import { LEAGUE_LABEL, pickLabel } from '../lib/labels.js';
+import { isAltLeg } from './slip-reducer.js';
 import type { Slip, SlipLeg } from './slip-reducer.js';
 import type { LineChangedDetails, PlaceBetRequest } from '../../shared/api-types.js';
 import type { AmericanPrice, BetLeague, Cents, Price } from '../../shared/types.js';
@@ -111,6 +112,13 @@ export function buildPlaceBetRequest(slip: Slip, acceptLineChange: boolean): Pla
       gameId: leg.gameId,
       market: leg.market,
       side: leg.side,
+      // An ALTERNATE spread names its line (PLAN.md §5.2e); the server prices
+      // it and `expected` below then compares against that rung. Never in a
+      // teaser — the reducer puts those legs back on the book line, and the
+      // server would refuse one.
+      ...(slip.mode !== 'teaser' && isAltLeg(leg) && leg.lineTenths !== null
+        ? { altLineTenths: leg.lineTenths }
+        : {}),
       // The BOOK's line and price, even in teaser mode. `expected` is an
       // optimistic check against what the BOARD showed; the tease is applied by
       // the server afterwards, so sending the teased number would make every

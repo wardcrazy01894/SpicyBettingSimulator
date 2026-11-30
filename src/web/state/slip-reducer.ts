@@ -22,7 +22,17 @@ import {
   legsConflict,
   sameGameConflict,
 } from '../../shared/validate.js';
-import type { AmericanPrice, League, LineTenths, Market, Side } from '../../shared/types.js';
+import { altSpreadLadder } from '../../shared/alt-lines.js';
+import type { AltSpreadRung } from '../../shared/alt-lines.js';
+import { pickLabel } from '../lib/labels.js';
+import type {
+  AmericanPrice,
+  League,
+  LineTenths,
+  Market,
+  Side,
+  SpreadMarket,
+} from '../../shared/types.js';
 
 export interface SlipLeg {
   readonly gameId: string;
@@ -42,6 +52,88 @@ export interface SlipLeg {
    */
   readonly homeAbbr: string;
   readonly awayAbbr: string;
+  /**
+   * The BOOK's spread for this pick, present on a spread leg whose league has
+   * an alternate ladder (PLAN.md §5.2e). `lineTenths` / `americanPrice` above
+   * are the rung the user CHOSE; this is what the ladder is priced from, and
+   * the leg is an alternate one exactly when the two lines differ (`isAltLeg`).
+   */
+  readonly altBook?: AltBook;
+}
+
+/** The book's spread from ONE side: its line, its price, the other side's price. */
+export interface AltBook {
+  readonly lineTenths: LineTenths;
+  readonly americanPrice: AmericanPrice;
+  readonly otherPrice: AmericanPrice;
+}
+
+/** True when the leg sits on a rung other than the book's own line. */
+export function isAltLeg(leg: SlipLeg): boolean {
+  return leg.altBook !== undefined && leg.lineTenths !== leg.altBook.lineTenths;
+}
+
+/** The `SpreadMarket` an `AltBook` was cut from, or null for a non-spread side. */
+function spreadOf(leg: SlipLeg): SpreadMarket | null {
+  const book = leg.altBook;
+  if (book === undefined || leg.market !== 'spread') return null;
+  if (leg.side === 'home') {
+    return {
+      homeTenths: book.lineTenths,
+      homePrice: book.americanPrice,
+      awayTenths: -book.lineTenths,
+      awayPrice: book.otherPrice,
+    };
+  }
+  if (leg.side === 'away') {
+    return {
+      homeTenths: -book.lineTenths,
+      homePrice: book.otherPrice,
+      awayTenths: book.lineTenths,
+      awayPrice: book.americanPrice,
+    };
+  }
+  return null;
+}
+
+/**
+ * Every rung this leg may sit on, lowest line first, the book's own included.
+ * Empty for a leg with no ladder. The SAME `altSpreadLadder` the server prices
+ * with, so the picker cannot show a number placement would not charge.
+ */
+export function altRungs(leg: SlipLeg): readonly AltSpreadRung[] {
+  const spread = spreadOf(leg);
+  if (spread === null || (leg.side !== 'home' && leg.side !== 'away')) return [];
+  return altSpreadLadder(leg.league, spread, leg.side);
+}
+
+/** `leg` moved to the rung at `lineTenths`, or `leg` itself when there is none. */
+function atRung(leg: SlipLeg, lineTenths: LineTenths): SlipLeg {
+  if (leg.lineTenths === lineTenths) return leg;
+  const rung = altRungs(leg).find((r) => r.lineTenths === lineTenths);
+  if (rung === undefined) return leg;
+  return {
+    ...leg,
+    lineTenths: rung.lineTenths,
+    americanPrice: rung.americanPrice,
+    label: pickLabel(leg.market, leg.side, rung.lineTenths, leg.homeAbbr, leg.awayAbbr),
+  };
+}
+
+/**
+ * The legs a TEASER may hold: every alternate line back on the book's own. A
+ * teaser moves the book's line and pays off the card, so an alternate leg's
+ * price would be thrown away — the server refuses the combination outright.
+ * Identity in, identity out when nothing moved.
+ */
+function atBookLines(legs: readonly SlipLeg[]): readonly SlipLeg[] {
+  if (!legs.some(isAltLeg)) return legs;
+  return legs.map((leg) => (leg.altBook === undefined ? leg : atRung(leg, leg.altBook.lineTenths)));
+}
+
+/** The copy shown when entering teaser mode puts an alternate line back. */
+export function altResetNotice(): string {
+  return 'Alternate lines cannot be teased — put your pick back on the book line.';
 }
 
 export type SlipMode = 'straight' | 'parlay' | 'teaser';
@@ -93,6 +185,13 @@ export type SlipAction =
     }
   | { readonly type: 'SET_MODE'; readonly mode: SlipMode }
   | { readonly type: 'SET_TEASER_POINTS'; readonly pointsTenths: number }
+  /** Move a spread leg to another rung of its alternate ladder (§5.2e). */
+  | {
+      readonly type: 'SET_ALT_LINE';
+      readonly gameId: string;
+      readonly side: Side;
+      readonly lineTenths: LineTenths;
+    }
   | { readonly type: 'SET_STAKE'; readonly stakeCents: number }
   /** Re-price the legs in place, e.g. after accepting a 409 LINE_CHANGED. */
   | { readonly type: 'SET_LEGS'; readonly legs: readonly SlipLeg[] }
@@ -261,13 +360,29 @@ export function slipReducer(state: SlipState, action: SlipAction): SlipState {
         // out loud; this used to be a silent no-op that looked like a dead tap.
         return { ...state, notice: teaser ? teaserFullNotice() : parlayFullNotice(cap) };
       }
-      const legs = [...others, action.leg];
+      // A middle makes the slip a teaser, and a teaser holds no alternate line.
+      const legs = startsMiddle ? atBookLines([...others, action.leg]) : [...others, action.leg];
       const next = withSlip(state, {
         ...slip,
         legs,
         mode: modeFor(legs, startsMiddle ? 'teaser' : slip.mode),
       });
       return startsMiddle ? { ...next, notice: middleStartedNotice() } : next;
+    }
+
+    case 'SET_ALT_LINE': {
+      const { slip } = state;
+      // Never in a teaser: the picker is not shown there, and this is the
+      // reducer's own copy of the rule.
+      if (slip.mode === 'teaser') return state;
+      const legs = slip.legs.map((leg) =>
+        leg.gameId === action.gameId && leg.market === 'spread' && leg.side === action.side
+          ? atRung(leg, action.lineTenths)
+          : leg,
+      );
+      // An unknown leg or a rung off the ladder changes nothing at all.
+      if (legs.every((leg, index) => leg === slip.legs[index])) return state;
+      return withSlip(state, { ...slip, legs });
     }
 
     case 'REMOVE_LEG': {
@@ -283,7 +398,10 @@ export function slipReducer(state: SlipState, action: SlipAction): SlipState {
       // one resurrected an unsubmittable slip on the next reload. A teaser is
       // allowed at ONE leg — the way into a middle, see `modeFor`.
       if (action.mode === 'teaser') {
-        return withSlip(state, { ...slip, mode: modeFor(slip.legs, 'teaser') });
+        // An alternate line cannot be teased: back to the book's.
+        const legs = atBookLines(slip.legs);
+        const next = withSlip(state, { ...slip, legs, mode: modeFor(legs, 'teaser') });
+        return legs === slip.legs ? next : { ...next, notice: altResetNotice() };
       }
       // Leaving teaser mode: a middle cannot follow.
       const legs = withoutMiddles(slip.legs);
@@ -352,6 +470,17 @@ function isLeague(v: unknown): v is League {
   return typeof v === 'string' && (LEAGUES as readonly string[]).includes(v);
 }
 
+/** `undefined` when absent, `null` when present but not three safe integers. */
+function parseAltBook(raw: unknown): AltBook | null | undefined {
+  if (raw === undefined) return undefined;
+  if (!isRecord(raw)) return null;
+  const { lineTenths, americanPrice, otherPrice } = raw;
+  if (typeof lineTenths !== 'number' || !Number.isSafeInteger(lineTenths)) return null;
+  if (typeof americanPrice !== 'number' || !Number.isSafeInteger(americanPrice)) return null;
+  if (typeof otherPrice !== 'number' || !Number.isSafeInteger(otherPrice)) return null;
+  return { lineTenths, americanPrice, otherPrice };
+}
+
 /**
  * A persisted leg. `league` is now PART OF THE ENTRY rather than supplied by the
  * caller: with one shared slot there is no per-league key to re-stamp it from,
@@ -386,7 +515,12 @@ function parseLeg(raw: unknown): SlipLeg | null {
   }
   if (typeof label !== 'string') return null;
   if (typeof kickoffAt !== 'number' || !Number.isFinite(kickoffAt)) return null;
+  // Absent on every entry written before alternate lines, and on any leg
+  // without a ladder; present and malformed is corruption like any other.
+  const altBook = parseAltBook(raw['altBook']);
+  if (altBook === null) return null;
   return {
+    ...(altBook === undefined ? {} : { altBook }),
     gameId,
     league,
     market: market as Market,
@@ -440,7 +574,15 @@ export function parseStoredSlip(raw: string | null): Slip | null {
   // one-leg "parlay" (the mode toggle used to allow it) is not placeable, and
   // rehydrating it put the user back in front of an unsubmittable slip. The
   // stored `mode` is still VALIDATED above; it is just not authoritative.
-  return { mode: modeFor(legs, mode), legs, stakeCents: stake, teaserPointsTenths };
+  const finalMode = modeFor(legs, mode);
+  return {
+    mode: finalMode,
+    // A teaser never holds an alternate line; a hand-edited entry that says
+    // otherwise is put right rather than thrown away.
+    legs: finalMode === 'teaser' ? atBookLines(legs) : legs,
+    stakeCents: stake,
+    teaserPointsTenths,
+  };
 }
 
 export function serialiseSlip(slip: Slip): string {
@@ -459,6 +601,7 @@ export function serialiseSlip(slip: Slip): string {
       kickoffAt: l.kickoffAt,
       homeAbbr: l.homeAbbr,
       awayAbbr: l.awayAbbr,
+      ...(l.altBook === undefined ? {} : { altBook: l.altBook }),
     })),
   });
 }
