@@ -2,11 +2,13 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "spicybetting",
   "main": "src/worker/index.ts",
-  // Pinned to the newest date the workerd binary bundled with
-  // @cloudflare/vitest-plugin supports (it refuses anything newer): workerd
-  // 1.20261127.1 since PR #116. Bump it together with that package, not with
-  // workers-types, and read workerd's compatibility-date.capnp for the flags
-  // that switch on in the window first (PLAN §15). 2026-08-22 → 2026-10-06
+  // Must not be NEWER than the workerd binary bundled with
+  // @cloudflare/vitest-plugin (it refuses anything newer; docs.spec.ts checks
+  // this against package-lock.json). Being OLDER is fine and normal: Dependabot
+  // moves that workerd most weeks and the date does not follow it. Move the
+  // date deliberately — when a flag is wanted, or about once a quarter — in its
+  // own PR, after reading workerd's compatibility-date.capnp for the flags that
+  // switch on in the window (PLAN §15). History: 2026-08-22 → 2026-10-06
   // on 2026-10-12: two flags in the window, neither touching a code path here.
   // 2026-10-06 → 2026-10-12 on 2026-10-19: no flag in the window at all.
   // 2026-10-12 → 2026-10-23 on 2026-10-27: no flag in the window either; the

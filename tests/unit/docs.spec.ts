@@ -1001,10 +1001,10 @@ describe('claims the docs make about the repo', () => {
   });
 
   /**
-   * PLAN §15 pins `compatibility_date` to the newest date the workerd bundled
+   * PLAN §15 caps `compatibility_date` at the newest date the workerd bundled
    * with `@cloudflare/vitest-plugin` supports (workerd `1.YYYYMMDD.N` accepts
-   * dates up to YYYY-MM-DD and refuses anything later), and says in prose
-   * which date that is today. Both halves are mechanical: the sentence must
+   * dates up to YYYY-MM-DD and refuses anything later; an OLDER date is fine,
+   * the ceiling is not a target), and says in prose which date is deployed. Both halves are mechanical: the sentence must
    * quote the date wrangler.jsonc deploys, and that date must not be past the
    * bundled workerd's. The bundled version comes from package-lock.json, the
    * actual pin, resolved the way npm does (nearest `node_modules` walking up),
@@ -1017,8 +1017,8 @@ describe('claims the docs make about the repo', () => {
     const stated = /the date is (\d{4}-\d{2}-\d{2})/.exec(section(PLAN, '15'))?.[1];
     expect(
       stated,
-      'PLAN §15 no longer says "today both are `<workerd>` and the date is YYYY-MM-DD". ' +
-        'That sentence is the record of the current pin; keep it.',
+      'PLAN §15 no longer says "the date is YYYY-MM-DD". ' +
+        'That sentence is the record of the deployed date; keep it.',
     ).toBeDefined();
     expect(
       stated,
