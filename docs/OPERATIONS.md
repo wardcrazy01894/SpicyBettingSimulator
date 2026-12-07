@@ -62,11 +62,18 @@ printf '%s' 'odds-api-key…' | npx wrangler secret put ODDS_API_KEY   # seconda
 
 **`GITHUB_TOKEN`** is a GitHub _fine-grained_ personal access token (Settings → Developer settings
 → Personal access tokens → Fine-grained), owned by `wardcrazy01894`, with **Repository access:
-only `SpicyBettingSimulator`** and **Permissions: Issues → Read and write**, nothing else. Set an
-expiry and put the renewal date in your calendar: when it lapses `POST /api/bugs` starts returning
-`503`, the account page still shows the button (health only knows the secret is _set_), and the
-reports pile up on `GET /api/admin/bugs` with `error: "GitHub responded 401"`. Rotate with the same
-`secret put`. Never use a classic token or the `gh` CLI's OAuth token here — both are account-wide.
+only `SpicyBettingSimulator`** and **Permissions: Issues → Read and write**, nothing else. The
+token in use since 2026-12-06 has **no expiry** (the owner's choice: its scope is one repo's
+issues), so there is no renewal date to track; it stops working only if it is revoked or
+regenerated. When that happens `POST /api/bugs` starts returning `503`, the account page still
+shows the button (health only knows the secret is _set_), the reports pile up on
+`GET /api/admin/bugs` with `error: "GitHub responded 401"`, and ops alerts stop reaching GitHub
+too. Never use a classic token or the `gh` CLI's OAuth token here — both are account-wide.
+
+To rotate it: regenerate the token on GitHub (this keeps its repository and permission settings),
+paste it into `.env.deploy.local` as `GITHUB_TOKEN=…`, run the `secret put` above (no deploy is
+needed; it takes effect at once), then file one report through "Report a bug" and check the issue
+appears — `/api/health` cannot tell a valid token from a dead one.
 
 **`ODDS_API_KEY`** is The Odds API key from https://the-odds-api.com (free Starter tier, **500
 credits a calendar month**, reset on the 1st). It turns on the SECONDARY odds provider (PLAN §21):
