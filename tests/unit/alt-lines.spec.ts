@@ -215,6 +215,23 @@ describe('altSpreadPrice', () => {
       );
     });
 
+    it('a rung is always the model price or the moneyline, never better than both', () => {
+      // An absurdly cheap moneyline for the spread (a 14-point favourite at
+      // -140) passes the contradiction check, and the bound then hands rungs
+      // that lay points the moneyline's price. That is no gift the moneyline
+      // cell is not already giving: the rung is a HARDER bet at the same price.
+      const book = spread(-140, -115, -115);
+      for (const side of ['home', 'away'] as const) {
+        const ml = side === 'home' ? -140 : -130;
+        const withMl = altSpreadLadder('nfl', book, side, ml);
+        const model = altSpreadLadder('nfl', book, side);
+        withMl.forEach((rung, i) => {
+          expect([model[i]?.americanPrice, ml]).toContain(rung.americanPrice);
+        });
+      }
+      expect(altSpreadPrice('nfl', book, 'home', -95, -140)).toBe(-140);
+    });
+
     it('when the book line is itself a basketball half point, pick-em still pays the moneyline', () => {
       const book = spread(-5, -110, -110);
       expect(altSpreadPrice('nba', book, 'home', -5, -118)).toBe(-110); // the book's own line

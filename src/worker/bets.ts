@@ -500,6 +500,12 @@ function quoteFor(
   }
 }
 
+/** The book's current moneyline for `side`, or null when it posts none. */
+function moneylineFor(line: EffectiveLine, side: 'home' | 'away'): AmericanPrice | null {
+  if (line.moneyline === null) return null;
+  return side === 'home' ? line.moneyline.homePrice : line.moneyline.awayPrice;
+}
+
 /**
  * The price of the ALTERNATE line a leg asks for (PLAN.md §5.2e):
  *   `undefined`  the leg asks for none, or for the book's own line — an
@@ -509,12 +515,6 @@ function quoteFor(
  *                `ALT_SPREAD_MAX_SHIFT_TENTHS` from the book's CURRENT one, or
  *                the book's spread cannot anchor a ladder. MARKET_UNAVAILABLE.
  */
-/** The book's current moneyline for `side`, or null when it posts none. */
-function moneylineFor(line: EffectiveLine, side: 'home' | 'away'): AmericanPrice | null {
-  if (line.moneyline === null) return null;
-  return side === 'home' ? line.moneyline.homePrice : line.moneyline.awayPrice;
-}
-
 function altQuotePrice(
   league: string,
   line: EffectiveLine,

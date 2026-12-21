@@ -574,4 +574,40 @@ describe('alternate spreads — settlement', () => {
     );
     expect(await bankrollDrift(env.DB)).toEqual([]);
   });
+
+  it('a pick-em leg grades as a spread at 0: a win pays the moneyline price, a tie pushes', async () => {
+    const alex = await register();
+    await seedGameWithLine(env.DB, { id: g(1), kickoffAt: NOW + 2 * HOUR });
+    await seedGameWithLine(env.DB, { id: g(2), kickoffAt: NOW + 2 * HOUR });
+    const win = await post('/api/bets', altStraight(g(1), 0), alex.cookie);
+    const tie = await post('/api/bets', altStraight(g(2), 0), alex.cookie);
+    expect(win.status, await win.clone().text()).toBe(201);
+    expect(tie.status, await tie.clone().text()).toBe(201);
+    const winId = (await win.json<BetResponse>()).bet.id;
+    const tieId = (await tie.json<BetResponse>()).bet.id;
+
+    await updateGame(env.DB, g(1), {
+      status: 'final',
+      homeScore: 20,
+      awayScore: 17,
+      kickoffAt: NOW - 4 * HOUR,
+    });
+    await updateGame(env.DB, g(2), {
+      status: 'final',
+      homeScore: 20,
+      awayScore: 20,
+      kickoffAt: NOW - 4 * HOUR,
+    });
+    await runSettle(env, NOW, 20);
+
+    const status = async (id: string): Promise<unknown> =>
+      env.DB.prepare(`SELECT status, payout_cents FROM bets WHERE id = ?1`).bind(id).first();
+    expect(await status(winId)).toEqual({
+      status: 'won',
+      payout_cents: payoutCents(1000, priceFromLegs([-198])),
+    });
+    expect(await status(tieId)).toEqual({ status: 'push', payout_cents: 1000 });
+    expect((await legRows(tieId))[0]?.result).toBe('push');
+    expect(await bankrollDrift(env.DB)).toEqual([]);
+  });
 });

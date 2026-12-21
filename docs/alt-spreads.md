@@ -196,7 +196,13 @@ cents (−5.5 → −5 is +112 → +107 above).
   alternate rung on the other — can still be combined across the model's
   error; the app never lets one bet hold both (one side pick per game), and
   the first review's search of every home rung against every away rung of the
-  spread-only ladder found no pair that locks in a profit.
+  spread-only ladder found no pair that locks in a profit. A moneyline far too
+  cheap for its spread (a 14-point favourite at −140) passes the contradiction
+  check and pulls the rungs laying points down to its own price; each such
+  rung is a harder bet than the moneyline at the same price, so it gives
+  nothing the moneyline cell is not already giving. On every DraftKings row
+  in the live database (2026-12-21) the moneyline was usable, every ladder
+  stayed in order, and no home-rung/away-rung pair locked in a profit.
 - **It is a model.** A book would price some rungs differently, and a rung we
   price too generously is one a sharp player can lean on. It is play money; the
   5-point cap, the book's own hold on every rung and rounding against the
