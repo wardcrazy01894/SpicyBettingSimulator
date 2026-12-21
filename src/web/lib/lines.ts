@@ -69,8 +69,9 @@ export function quoteFor(
 
 /**
  * The book's spread from ONE side, for a slip leg's alternate ladder (PLAN.md
- * §5.2e): that side's line and price, and the other side's price — the three
- * numbers `altSpreadLadder` is anchored to. Null for any other market, for a
+ * §5.2e): that side's line and price, the other side's price, and that side's
+ * moneyline when the book posts one — the numbers `altSpreadLadder` is
+ * anchored to. Null for any other market, for a
  * league with no ladder (MLB), or when the spread is not posted.
  */
 export function altBookFor(
@@ -78,14 +79,21 @@ export function altBookFor(
   lines: GameLinesView | null,
   market: Market,
   side: Side,
-): { lineTenths: LineTenths; americanPrice: AmericanPrice; otherPrice: AmericanPrice } | null {
+): {
+  lineTenths: LineTenths;
+  americanPrice: AmericanPrice;
+  otherPrice: AmericanPrice;
+  moneylinePrice?: AmericanPrice;
+} | null {
   const spread = lines?.spread ?? null;
   if (market !== 'spread' || spread === null || !isAltSpreadLeague(league)) return null;
+  const moneyline = lines?.moneyline ?? null;
   if (side === 'home') {
     return {
       lineTenths: spread.homeTenths,
       americanPrice: spread.homePrice,
       otherPrice: spread.awayPrice,
+      ...(moneyline === null ? {} : { moneylinePrice: moneyline.homePrice }),
     };
   }
   if (side === 'away') {
@@ -93,6 +101,7 @@ export function altBookFor(
       lineTenths: spread.awayTenths,
       americanPrice: spread.awayPrice,
       otherPrice: spread.homePrice,
+      ...(moneyline === null ? {} : { moneylinePrice: moneyline.awayPrice }),
     };
   }
   return null;

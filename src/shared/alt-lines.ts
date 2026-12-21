@@ -198,13 +198,84 @@ function ceilDiv(p: bigint, q: bigint): bigint {
 }
 
 /**
+ * `a`'s implied probability against `b`'s: negative, zero or positive. Exact —
+ * the two rationals are cross-multiplied. Null when either is not a price.
+ */
+function compareImplied(a: AmericanPrice, b: AmericanPrice): number | null {
+  let x;
+  let y;
+  try {
+    x = americanToPrice(a);
+    y = americanToPrice(b);
+  } catch {
+    return null;
+  }
+  // implied = den / num.
+  const left = x.den * y.num;
+  const right = y.den * x.num;
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/**
+ * Whether `side` at `altTenths` is the same bet as `side`'s MONEYLINE: a
+ * pick'em, and — in a league whose games cannot end level (`key[0] = 0`,
+ * basketball) — the half point either side of it, which no result can land on.
+ */
+export function isMoneylineRung(league: League, altTenths: LineTenths): boolean {
+  if (!isAltSpreadLeague(league)) return false;
+  if (altTenths === 0) return true;
+  const noTies = ALT_SPREAD_MODEL[league].key[0] === 0;
+  return noTies && (altTenths === ALT_SPREAD_STEP_TENTHS || altTenths === -ALT_SPREAD_STEP_TENTHS);
+}
+
+/**
  * The price of `side` at `altTenths` (from the bettor's side), or `null` when
  * that rung is not offered: a league without a ladder, a line that is not a
  * half-point step, one further than `ALT_SPREAD_MAX_SHIFT_TENTHS` from the
  * book's, or a book spread this model cannot read. At the book's own line it
  * returns the book's own price.
+ *
+ * `moneylinePrice` is the book's moneyline for `side`, when it posts one. A
+ * pick'em rung IS a moneyline bet (`isMoneylineRung`), so it pays exactly that
+ * price, and the price also bounds the rest of the ladder: a rung that gives
+ * the bettor points never costs less than the moneyline, and one that lays
+ * points never costs more. A moneyline that contradicts the book's own spread
+ * price (a pick'em cheaper than laying points, say) is ignored, and so is an
+ * absent one: the ladder is then the model's alone.
  */
 export function altSpreadPrice(
+  league: League,
+  spread: SpreadMarket,
+  side: SpreadSide,
+  altTenths: LineTenths,
+  moneylinePrice: AmericanPrice | null = null,
+): AmericanPrice | null {
+  const modelled = modelPrice(league, spread, side, altTenths);
+  if (modelled === null || moneylinePrice === null) return modelled;
+  const bookLine = bookLineFor(spread, side);
+  if (altTenths === bookLine) return modelled; // the book's own price, untouched
+  const ownPrice = side === 'home' ? spread.homePrice : spread.awayPrice;
+  // The moneyline must sit on the right side of the book's spread price: a
+  // side laying points is likelier to win outright than to cover, and one
+  // getting points less likely. Otherwise it is not an anchor. (When the
+  // book's own line is the pick'em there is nothing to compare: the two are
+  // the same bet, and the book prices each as it likes.)
+  if (!isMoneylineRung(league, bookLine)) {
+    const vsBook = compareImplied(moneylinePrice, ownPrice);
+    if (vsBook === null || (bookLine < 0 ? vsBook < 0 : vsBook > 0)) return modelled;
+  }
+
+  if (isMoneylineRung(league, altTenths)) return moneylinePrice;
+  const vsModel = compareImplied(moneylinePrice, modelled);
+  if (vsModel === null) return modelled;
+  // Points in hand (altTenths > 0): at least the moneyline's implied
+  // probability. Points laid: at most.
+  if (altTenths > 0) return vsModel > 0 ? moneylinePrice : modelled;
+  return vsModel < 0 ? moneylinePrice : modelled;
+}
+
+/** The ladder from the spread and the margin model alone — no moneyline. */
+function modelPrice(
   league: League,
   spread: SpreadMarket,
   side: SpreadSide,
@@ -274,6 +345,7 @@ export function altSpreadLadder(
   league: League,
   spread: SpreadMarket,
   side: SpreadSide,
+  moneylinePrice: AmericanPrice | null = null,
 ): readonly AltSpreadRung[] {
   const bookLine = bookLineFor(spread, side);
   const rungs: AltSpreadRung[] = [];
@@ -283,7 +355,7 @@ export function altSpreadLadder(
     shift += ALT_SPREAD_STEP_TENTHS
   ) {
     const lineTenths = bookLine + shift;
-    const americanPrice = altSpreadPrice(league, spread, side, lineTenths);
+    const americanPrice = altSpreadPrice(league, spread, side, lineTenths, moneylinePrice);
     if (americanPrice !== null) rungs.push({ lineTenths, americanPrice });
   }
   return rungs;

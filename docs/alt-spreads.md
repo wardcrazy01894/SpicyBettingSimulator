@@ -47,6 +47,15 @@ it loses (L); a push is in neither. Then:
 
 The rung at the book's own line is the book's own price, untouched.
 
+**The pick'em rung is the book's moneyline, not the model's.** A side at line 0
+wins exactly when it wins the game, so it pays the book's moneyline price for
+that side. In basketball a game cannot end level, so −0.5 and +0.5 are that
+same bet and pay it too; in football only line 0 does. The moneyline then
+bounds the model on either side, which keeps the ladder in order: a rung with
+points in hand never costs less than the moneyline, a rung laying points never
+costs more. With no moneyline posted, or one that contradicts the book's own
+spread price, the ladder is the model's alone.
+
 ## 3. The inputs, and how good each one is
 
 ### σ
@@ -181,13 +190,13 @@ cents (−5.5 → −5 is +112 → +107 above).
   different product.
 - **Not in a teaser.** A teaser moves the book's line and pays off the card.
 - **No totals.** An alternate total needs its own distribution; not built.
-- **The ladder is anchored to the spread, not the moneyline.** A rung at ±0.5 is
-  nearly a moneyline bet, and its price comes from the spread and the model
-  rather than from the book's actual moneyline. Where the two disagree, the
-  better of them is available. The app never lets one bet hold both (one side
-  pick per game), and the review's search of every home rung against every
-  away rung found no pair that locks in a profit; a few cents of edge against
-  the real moneyline is the known limit.
+- **The ladder is anchored to the spread, and pinned to the moneyline at
+  pick'em** (§2, since 2026-12-21). Between those two real numbers and beyond
+  them the price is the model's. Two bets — a moneyline on one side and an
+  alternate rung on the other — can still be combined across the model's
+  error; the app never lets one bet hold both (one side pick per game), and
+  the first review's search of every home rung against every away rung of the
+  spread-only ladder found no pair that locks in a profit.
 - **It is a model.** A book would price some rungs differently, and a rung we
   price too generously is one a sharp player can lean on. It is play money; the
   5-point cap, the book's own hold on every rung and rounding against the

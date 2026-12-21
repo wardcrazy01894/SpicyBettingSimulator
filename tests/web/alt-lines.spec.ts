@@ -102,6 +102,14 @@ describe('altBookFor', () => {
       lineTenths: -35,
       americanPrice: -110,
       otherPrice: -110,
+      // This side's moneyline: what a pick'em rung pays.
+      moneylinePrice: -198,
+    });
+    expect(altBookFor('nfl', lines(), 'spread', 'away')?.moneylinePrice).toBe(164);
+    expect(altBookFor('nfl', { ...lines(), moneyline: null }, 'spread', 'home')).toEqual({
+      lineTenths: -35,
+      americanPrice: -110,
+      otherPrice: -110,
     });
     expect(altBookFor('nba', lines(), 'spread', 'away')?.lineTenths).toBe(35);
   });
@@ -122,6 +130,23 @@ describe('altRungs', () => {
     expect(rungs[0]).toEqual({ lineTenths: -85, americanPrice: 186 });
     expect(rungs[10]).toEqual({ lineTenths: -35, americanPrice: -110 });
     expect(rungs[20]).toEqual({ lineTenths: 15, americanPrice: -218 });
+  });
+
+  it('the pick-em rung is the book moneyline; without one it is the model price', () => {
+    const leg = spreadLeg('g1');
+    expect(leg.altBook?.moneylinePrice).toBe(-198);
+    expect(altRungs(leg).find((r) => r.lineTenths === 0)?.americanPrice).toBe(-198);
+    const { moneylinePrice: _none, ...bare } = leg.altBook ?? {
+      lineTenths: 0,
+      americanPrice: 0,
+      otherPrice: 0,
+    };
+    const modelled = altRungs({ ...leg, altBook: bare }).find((r) => r.lineTenths === 0);
+    expect(modelled?.americanPrice).toBe(-196);
+    // The away side reads the away moneyline.
+    expect(altRungs(spreadLeg('g1', 'away')).find((r) => r.lineTenths === 0)?.americanPrice).toBe(
+      164,
+    );
   });
 
   it('is empty for a leg with no ladder', () => {
@@ -452,7 +477,12 @@ describe('accepting a line change', () => {
       ],
     });
     const leg = next.legs[0];
-    expect(leg?.altBook).toEqual({ lineTenths: -45, americanPrice: -105, otherPrice: -110 });
+    expect(leg?.altBook).toEqual({
+      lineTenths: -45,
+      americanPrice: -105,
+      otherPrice: -110,
+      moneylinePrice: -198,
+    });
     expect(leg !== undefined && isAltLeg(leg)).toBe(false);
   });
 });
@@ -470,6 +500,19 @@ describe('persistence', () => {
     const { altBook: _dropped, ...old } = spreadLeg('g1');
     const raw = JSON.stringify({ mode: 'straight', stakeCents: 0, legs: [old] });
     expect(parseStoredSlip(raw)?.legs[0]).not.toHaveProperty('altBook');
+  });
+
+  it('reads an `altBook` stored before it carried a moneyline, and refuses a malformed one', () => {
+    const leg = spreadLeg('g1');
+    const { moneylinePrice: _none, ...bare } = leg.altBook ?? {
+      lineTenths: 0,
+      americanPrice: 0,
+      otherPrice: 0,
+    };
+    const stored = (altBook: unknown): string =>
+      JSON.stringify({ mode: 'straight', stakeCents: 0, legs: [{ ...leg, altBook }] });
+    expect(parseStoredSlip(stored(bare))?.legs[0]?.altBook).toEqual(bare);
+    expect(parseStoredSlip(stored({ ...bare, moneylinePrice: '-198' }))).toBe(null);
   });
 
   it('abandons a malformed `altBook`, and un-alts a stored teaser', () => {

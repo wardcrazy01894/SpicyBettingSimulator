@@ -753,7 +753,7 @@ describe('placeBet — lines', () => {
       expected: { americanPrice: -105, lineTenths: -30 },
       current: { americanPrice: -110, lineTenths: -35 },
       // A spread in a ladder league also reports the book's spread (§5.2e).
-      book: { lineTenths: -35, americanPrice: -110, otherPrice: -110 },
+      book: { lineTenths: -35, americanPrice: -110, otherPrice: -110, moneylinePrice: -198 },
     });
     expect(await betCount(alex.id)).toBe(0);
   });
