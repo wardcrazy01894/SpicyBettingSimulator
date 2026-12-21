@@ -54,7 +54,7 @@ const NFL_SPREAD_MIX = {
 const FLAT_MIX = Object.fromEntries(Object.keys(NFL_SPREAD_MIX).map((s) => [s, 1]));
 
 /** sigma of (final margin - closing spread), points. Sources in docs/alt-spreads.md. */
-const SIGMA = { nfl: 13.5, ncaaf: 15.8, nba: 12, ncaab: 10 };
+const SIGMA = { nfl: 13.5, ncaaf: 15.8, nba: 13.5, ncaab: 12 };
 
 /** How far the tables reach, in sigmas. Past it the weight is treated as zero. */
 const REACH_SIGMAS = 4;

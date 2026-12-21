@@ -55,12 +55,43 @@ The rung at the book's own line is the book's own price, untouched.
 | ------------------------ | ---------- | -------------------------------------------------------------------- |
 | NFL                      | 13.5       | Stern (1991) 13.86; a 1978–2012 replication 13.45. Well established. |
 | College football         | 15.8       | One blog figure, sample period not stated.                           |
-| NBA                      | 12         | One blog figure, no sample given.                                    |
-| Men's college basketball | 10         | A forum analysis of about 47,000 games, 2004–2017.                   |
+| NBA                      | 13.5       | Measured on this app's own data, 2026-12-21 (below). Was 12.         |
+| Men's college basketball | 12         | Measured on this app's own data, 2026-12-21 (below). Was 10.         |
 
-Only the NFL value has a citable source. The other three are commonly quoted
+Only the NFL value has a citable source. College football's is commonly quoted
 and plausible, and the cap on how far a line may move (§5) is what keeps an
-error in them small.
+error in it small.
+
+**Basketball was re-measured (2026-12-21, issue #129).** The first values, 12
+and 10, were single blog and forum figures, and a player reported that the
+basketball ladder moved too much per point. Two independent readings of the
+live database's DraftKings rows agreed that it did:
+
+| League | Residual SD of final margin about the stored spread | σ implied by DraftKings' moneyline, hold removed (median, spreads 2–12) |
+| ------ | --------------------------------------------------- | ----------------------------------------------------------------------- |
+| NBA    | 13.62 (286 finals)                                  | 13.60 (220 games)                                                       |
+| NCAAB  | 11.96 (1,784 finals)                                | 12.13 (946 games)                                                       |
+
+The second column is the useful one: the −0.5 rung is nearly a moneyline, and
+the book prints its moneyline beside the spread. Medians over the 108 college
+games that closed at 4.5: at σ = 10 the favourite's −0.5 rung was −228 where
+DraftKings' moneyline was −198, and the underdog's +0.5 rung was +183 against
+the book's +164 — too dear for the favourite and too generous to the underdog.
+At σ = 12 the same rungs are −200 and +162. For the 35 NBA games at 4.5 they
+went from −204 / +165 to −190 / +154, against the book's −190 / +159. Across
+the main spreads that put ±0.5 inside the 5-point cap (1.5 to 5.5), every basketball rung is now within about a point
+of implied probability of the book's moneyline, and the most an underdog rung
+pays above it is a cent (+102 against +101 at an NBA 1.5, +103 against +102
+at a college 1.5).
+
+The moneyline column removes the book's hold first (each side's implied
+probability over the two summed) and reads σ as spread / Φ⁻¹(p). These are six
+weeks of one season — the standard error on the NBA figure is roughly 0.6 — and
+the stored line is the last one ingested before tip, not a guaranteed close.
+
+Football was left alone. The same two readings give NFL 12.08 (225 finals) and
+11.23, college football 14.87 (740 finals) and 13.79: a partial season each,
+and the NFL value has a published source.
 
 ### K — NFL (fitted)
 
@@ -132,8 +163,8 @@ Main line −110 each way; home side shown.
 
 | line  | −9.5 | −8.5 | −7.5 | −6.5 | −5.5 | −4.5 | −3.5 | −2.5 | −1.5 | −0.5 | +0.5 |
 | ----- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
-| NBA   | +185 | +160 | +139 | +121 | +104 | −110 | −128 | −148 | −172 | −200 | −200 |
-| NCAAB | +214 | +180 | +152 | +128 | +108 | −110 | −132 | −157 | −189 | −228 | −228 |
+| NBA   | +170 | +150 | +132 | +117 | +103 | −110 | −126 | −143 | −163 | −187 | −187 |
+| NCAAB | +185 | +160 | +139 | +121 | +104 | −110 | −128 | −148 | −172 | −200 | −200 |
 
 **Against a real book.** No sourced quote for a specific alternate line was
 found. The one published rule of thumb is that a half point off 3 costs about

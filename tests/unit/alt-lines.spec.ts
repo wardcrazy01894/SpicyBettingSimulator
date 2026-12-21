@@ -31,8 +31,8 @@ function implied(american: number): number {
 const SIGMA: Readonly<Record<(typeof ALT_SPREAD_LEAGUES)[number], number>> = {
   nfl: 13.5,
   ncaaf: 15.8,
-  nba: 12,
-  ncaab: 10,
+  nba: 13.5,
+  ncaab: 12,
 };
 
 describe('ALT_SPREAD_MODEL', () => {
@@ -84,10 +84,10 @@ describe('altSpreadPrice', () => {
   it('matches the generator script in the other three leagues', () => {
     expect(altSpreadPrice('ncaaf', spread(-70), 'home', -30)).toBe(-188);
     expect(altSpreadPrice('ncaaf', spread(-70), 'home', -120)).toBe(150);
-    expect(altSpreadPrice('nba', spread(-45), 'home', -95)).toBe(185);
-    expect(altSpreadPrice('nba', spread(-45), 'home', -25)).toBe(-148);
-    expect(altSpreadPrice('ncaab', spread(-45), 'home', -95)).toBe(214);
-    expect(altSpreadPrice('ncaab', spread(-45), 'home', -25)).toBe(-157);
+    expect(altSpreadPrice('nba', spread(-45), 'home', -95)).toBe(170);
+    expect(altSpreadPrice('nba', spread(-45), 'home', -25)).toBe(-143);
+    expect(altSpreadPrice('ncaab', spread(-45), 'home', -95)).toBe(185);
+    expect(altSpreadPrice('ncaab', spread(-45), 'home', -25)).toBe(-148);
   });
 
   it('charges more to cross a key number than to move the same distance off one', () => {
