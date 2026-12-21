@@ -67,10 +67,10 @@ and 10, were single blog and forum figures, and a player reported that the
 basketball ladder moved too much per point. Two independent readings of the
 live database's DraftKings rows agreed that it did:
 
-| League | Residual SD of final margin about the stored spread | σ implied by DraftKings' own moneyline (median, spreads 2–12) |
-| ------ | --------------------------------------------------- | ------------------------------------------------------------- |
-| NBA    | 13.62 (286 finals)                                  | 13.60 (220 games)                                             |
-| NCAAB  | 11.96 (1,784 finals)                                | 12.13 (946 games)                                             |
+| League | Residual SD of final margin about the stored spread | σ implied by DraftKings' moneyline, hold removed (median, spreads 2–12) |
+| ------ | --------------------------------------------------- | ----------------------------------------------------------------------- |
+| NBA    | 13.62 (286 finals)                                  | 13.60 (220 games)                                                       |
+| NCAAB  | 11.96 (1,784 finals)                                | 12.13 (946 games)                                                       |
 
 The second column is the useful one: the −0.5 rung is nearly a moneyline, and
 the book prints its moneyline beside the spread. Medians over the 108 college
@@ -79,15 +79,19 @@ DraftKings' moneyline was −198, and the underdog's +0.5 rung was +183 against
 the book's +164 — too dear for the favourite and too generous to the underdog.
 At σ = 12 the same rungs are −200 and +162. For the 35 NBA games at 4.5 they
 went from −204 / +165 to −190 / +154, against the book's −190 / +159. Across
-main spreads of 1.5 to 5.5 every basketball rung is now within about one point
+the main spreads that put ±0.5 inside the 5-point cap (1.5 to 5.5), every basketball rung is now within about a point
 of implied probability of the book's moneyline, and the most an underdog rung
-pays above it is a cent (+102 against +101 at an NBA 1.5).
+pays above it is a cent (+102 against +101 at an NBA 1.5, +103 against +102
+at a college 1.5).
 
-The same reading for football (NFL: SD 12.08 on 225 finals, moneyline-implied
-11.23; college: 14.87 on 740, 13.79) puts the football rungs within about 2.5
-points of implied probability of the book's moneyline, and no underdog rung
-above it. Football was left alone: the samples are one partial season, and the
-NFL value has a published source.
+The moneyline column removes the book's hold first (each side's implied
+probability over the two summed) and reads σ as spread / Φ⁻¹(p). These are six
+weeks of one season — the standard error on the NBA figure is roughly 0.6 — and
+the stored line is the last one ingested before tip, not a guaranteed close.
+
+Football was left alone. The same two readings give NFL 12.08 (225 finals) and
+11.23, college football 14.87 (740 finals) and 13.79: a partial season each,
+and the NFL value has a published source.
 
 ### K — NFL (fitted)
 
