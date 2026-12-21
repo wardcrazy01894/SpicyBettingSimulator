@@ -80,8 +80,8 @@ the book's +164 — too dear for the favourite and too generous to the underdog.
 At σ = 12 the same rungs are −200 and +162. For the 35 NBA games at 4.5 they
 went from −204 / +165 to −190 / +154, against the book's −190 / +159. Across
 main spreads of 1.5 to 5.5 every basketball rung is now within about one point
-of implied probability of the book's moneyline, and no underdog rung pays more
-than it.
+of implied probability of the book's moneyline, and the most an underdog rung
+pays above it is a cent (+102 against +101 at an NBA 1.5).
 
 The same reading for football (NFL: SD 12.08 on 225 finals, moneyline-implied
 11.23; college: 14.87 on 740, 13.79) puts the football rungs within about 2.5
