@@ -542,7 +542,7 @@ export async function planTargets(
     .bind(now)
     .first<{ busy: number }>();
   // ?6 = now. Busy: ?8 = the first discovery stamp, ?9 = one discovery period.
-  const stagger = busy !== null && busy.busy === 1;
+  const stagger = busy?.busy === 1;
   const staggerArgs = stagger
     ? [nextDiscoveryTick(tick) - NEW_TARGET_HEAD_START_MS, DISCOVERY_PERIOD_MS]
     : [];
