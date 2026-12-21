@@ -78,9 +78,14 @@ export function AltSpreadPanel(props: { readonly game: GameCard }): ReactElement
   const open = toggled ?? holdsAlt;
 
   if (spread === null || awayLeg === null || homeLeg === null) return <></>;
-  const homeRungs = altSpreadLadder(game.league, spread, 'home');
+  // The same moneyline the legs carry in `altBook`: a pick'em rung pays it.
+  const moneyline = game.lines?.moneyline ?? null;
+  const homeRungs = altSpreadLadder(game.league, spread, 'home', moneyline?.homePrice ?? null);
   const awayByLine = new Map(
-    altSpreadLadder(game.league, spread, 'away').map((rung) => [rung.lineTenths, rung]),
+    altSpreadLadder(game.league, spread, 'away', moneyline?.awayPrice ?? null).map((rung) => [
+      rung.lineTenths,
+      rung,
+    ]),
   );
   if (homeRungs.length <= 1) return <></>;
 

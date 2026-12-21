@@ -61,11 +61,16 @@ export interface SlipLeg {
   readonly altBook?: AltBook;
 }
 
-/** The book's spread from ONE side: its line, its price, the other side's price. */
+/**
+ * The book's spread from ONE side: its line, its price, the other side's price
+ * — and that side's moneyline when the book posts one, which is what a pick'em
+ * rung pays (`altSpreadPrice`).
+ */
 export interface AltBook {
   readonly lineTenths: LineTenths;
   readonly americanPrice: AmericanPrice;
   readonly otherPrice: AmericanPrice;
+  readonly moneylinePrice?: AmericanPrice;
 }
 
 /** True when the leg sits on a rung other than the book's own line. */
@@ -81,7 +86,8 @@ function sameAltBook(a: SlipLeg, b: SlipLeg): boolean {
   return (
     x.lineTenths === y.lineTenths &&
     x.americanPrice === y.americanPrice &&
-    x.otherPrice === y.otherPrice
+    x.otherPrice === y.otherPrice &&
+    x.moneylinePrice === y.moneylinePrice
   );
 }
 
@@ -128,7 +134,7 @@ function spreadOf(leg: SlipLeg): SpreadMarket | null {
 export function altRungs(leg: SlipLeg): readonly AltSpreadRung[] {
   const spread = spreadOf(leg);
   if (spread === null || (leg.side !== 'home' && leg.side !== 'away')) return [];
-  return altSpreadLadder(leg.league, spread, leg.side);
+  return altSpreadLadder(leg.league, spread, leg.side, leg.altBook?.moneylinePrice ?? null);
 }
 
 /** `leg` moved to the rung at `lineTenths`, or `leg` itself when there is none. */
@@ -548,15 +554,17 @@ function isLeague(v: unknown): v is League {
   return typeof v === 'string' && (LEAGUES as readonly string[]).includes(v);
 }
 
-/** `undefined` when absent, `null` when present but not three safe integers. */
+/** `undefined` when absent, `null` when present but not safe integers (the moneyline is optional). */
 function parseAltBook(raw: unknown): AltBook | null | undefined {
   if (raw === undefined) return undefined;
   if (!isRecord(raw)) return null;
-  const { lineTenths, americanPrice, otherPrice } = raw;
+  const { lineTenths, americanPrice, otherPrice, moneylinePrice } = raw;
   if (typeof lineTenths !== 'number' || !Number.isSafeInteger(lineTenths)) return null;
   if (typeof americanPrice !== 'number' || !Number.isSafeInteger(americanPrice)) return null;
   if (typeof otherPrice !== 'number' || !Number.isSafeInteger(otherPrice)) return null;
-  return { lineTenths, americanPrice, otherPrice };
+  if (moneylinePrice === undefined) return { lineTenths, americanPrice, otherPrice };
+  if (typeof moneylinePrice !== 'number' || !Number.isSafeInteger(moneylinePrice)) return null;
+  return { lineTenths, americanPrice, otherPrice, moneylinePrice };
 }
 
 /**

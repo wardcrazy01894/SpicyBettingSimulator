@@ -376,11 +376,14 @@ export type LineChangedDetails = {
      * other side's price. `current` on an alternate leg is the rung's price,
      * which does not say where the book now is; the slip needs this to
      * re-anchor its picker after accepting the change. Absent otherwise.
+     * `moneylinePrice` is the book's current moneyline for this leg's side,
+     * when it posts one: a pick'em rung pays exactly that (`altSpreadPrice`).
      */
     readonly book?: {
       readonly lineTenths: LineTenths;
       readonly americanPrice: AmericanPrice;
       readonly otherPrice: AmericanPrice;
+      readonly moneylinePrice?: AmericanPrice;
     };
   }[];
 };

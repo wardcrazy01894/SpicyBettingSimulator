@@ -7,6 +7,7 @@ import type {
   UserResponse,
 } from '../../src/shared/api-types.js';
 import type { ApiErrorBody } from '../../src/shared/errors.js';
+import { altSpreadPrice } from '../../src/shared/alt-lines.js';
 import { INITIAL_BANKROLL_CENTS } from '../../src/shared/constants.js';
 import { payoutCents, priceFromLegs, priceToAmerican } from '../../src/shared/odds.js';
 import { buildApp } from '../../src/worker/index.js';
@@ -127,6 +128,87 @@ describe('alternate spreads — placement', () => {
     });
     expect(await balanceOf(env.DB, alex.bkId)).toBe(INITIAL_BANKROLL_CENTS - 1000);
     expect(await bankrollDrift(env.DB)).toEqual([]);
+  });
+
+  it('a pick-em rung pays exactly the book moneyline, and follows it when it moves', async () => {
+    const alex = await register();
+    await seedGameWithLine(env.DB, { id: g(1), kickoffAt: NOW + 2 * HOUR });
+    // The seeded book: home -3.5, moneyline -198 / +164.
+    const home = await post('/api/bets', altStraight(g(1), 0), alex.cookie);
+    expect(home.status, await home.clone().text()).toBe(201);
+    const { bet } = await home.json<BetResponse>();
+    expect(bet.americanPrice).toBe(-198);
+    const [leg] = await legRows(bet.id);
+    // Still a SPREAD leg at line 0 — graded as one — carrying the moneyline's price.
+    expect(leg).toMatchObject({
+      market: 'spread',
+      line_tenths: 0,
+      original_line_tenths: -35,
+      american_price: -198,
+    });
+
+    await seedGameWithLine(env.DB, { id: g(2), kickoffAt: NOW + 2 * HOUR });
+    const awayLeg = { gameId: g(2), market: 'spread', side: 'away', altLineTenths: 0 } as const;
+    const away = await post(
+      '/api/bets',
+      { league: 'nfl', betType: 'straight', stakeCents: 1000, legs: [awayLeg] },
+      alex.cookie,
+    );
+    expect(away.status, await away.clone().text()).toBe(201);
+    expect((await away.json<BetResponse>()).bet.americanPrice).toBe(164);
+
+    // The moneyline moves and the spread does not: a slip still showing -198 is
+    // told, and the details say where the moneyline now is.
+    await seedGameWithLine(env.DB, { id: g(3), kickoffAt: NOW + 2 * HOUR });
+    await env.DB.prepare(`UPDATE game_lines SET ml_home_price = -210 WHERE game_id = ?1`)
+      .bind(g(3))
+      .run();
+    const stale = await post(
+      '/api/bets',
+      {
+        league: 'nfl',
+        betType: 'straight',
+        stakeCents: 1000,
+        legs: [
+          {
+            gameId: g(3),
+            market: 'spread',
+            side: 'home',
+            altLineTenths: 0,
+            expected: { americanPrice: -198, lineTenths: 0 },
+          },
+        ],
+      },
+      alex.cookie,
+    );
+    expect(stale.status).toBe(409);
+    const details = (await errorOf(stale)).details as LineChangedDetails;
+    expect(details.legs[0]).toMatchObject({
+      current: { americanPrice: -210, lineTenths: 0 },
+      book: { lineTenths: -35, americanPrice: -110, otherPrice: -110, moneylinePrice: -210 },
+    });
+    expect(await bankrollDrift(env.DB)).toEqual([]);
+  });
+
+  it('with no moneyline posted, the pick-em rung is the model price', async () => {
+    const alex = await register();
+    await seedGameWithLine(
+      env.DB,
+      { id: g(1), kickoffAt: NOW + 2 * HOUR },
+      { mlHomePrice: null, mlAwayPrice: null },
+    );
+    const res = await post('/api/bets', altStraight(g(1), 0), alex.cookie);
+    expect(res.status, await res.clone().text()).toBe(201);
+    const { bet } = await res.json<BetResponse>();
+    expect(bet.americanPrice).toBe(
+      altSpreadPrice(
+        'nfl',
+        { homeTenths: -35, homePrice: -110, awayTenths: 35, awayPrice: -110 },
+        'home',
+        0,
+      ),
+    );
+    expect(bet.americanPrice).not.toBe(-198);
   });
 
   it('moves either way, on either side: a harder line pays more', async () => {
@@ -350,7 +432,7 @@ describe('alternate spreads — the book line moves', () => {
         expected: { americanPrice: -159, lineTenths: -25 },
         current: { americanPrice: -180, lineTenths: -25 },
         // Where the book now is, so the slip can re-anchor its picker.
-        book: { lineTenths: -45, americanPrice: -110, otherPrice: -110 },
+        book: { lineTenths: -45, americanPrice: -110, otherPrice: -110, moneylinePrice: -198 },
       },
     ]);
 
@@ -490,6 +572,42 @@ describe('alternate spreads — settlement', () => {
     expect(await balanceOf(env.DB, alex.bkId)).toBe(
       INITIAL_BANKROLL_CENTS - 2000 + payoutCents(1000, priceFromLegs([-159])),
     );
+    expect(await bankrollDrift(env.DB)).toEqual([]);
+  });
+
+  it('a pick-em leg grades as a spread at 0: a win pays the moneyline price, a tie pushes', async () => {
+    const alex = await register();
+    await seedGameWithLine(env.DB, { id: g(1), kickoffAt: NOW + 2 * HOUR });
+    await seedGameWithLine(env.DB, { id: g(2), kickoffAt: NOW + 2 * HOUR });
+    const win = await post('/api/bets', altStraight(g(1), 0), alex.cookie);
+    const tie = await post('/api/bets', altStraight(g(2), 0), alex.cookie);
+    expect(win.status, await win.clone().text()).toBe(201);
+    expect(tie.status, await tie.clone().text()).toBe(201);
+    const winId = (await win.json<BetResponse>()).bet.id;
+    const tieId = (await tie.json<BetResponse>()).bet.id;
+
+    await updateGame(env.DB, g(1), {
+      status: 'final',
+      homeScore: 20,
+      awayScore: 17,
+      kickoffAt: NOW - 4 * HOUR,
+    });
+    await updateGame(env.DB, g(2), {
+      status: 'final',
+      homeScore: 20,
+      awayScore: 20,
+      kickoffAt: NOW - 4 * HOUR,
+    });
+    await runSettle(env, NOW, 20);
+
+    const status = async (id: string): Promise<unknown> =>
+      env.DB.prepare(`SELECT status, payout_cents FROM bets WHERE id = ?1`).bind(id).first();
+    expect(await status(winId)).toEqual({
+      status: 'won',
+      payout_cents: payoutCents(1000, priceFromLegs([-198])),
+    });
+    expect(await status(tieId)).toEqual({ status: 'push', payout_cents: 1000 });
+    expect((await legRows(tieId))[0]?.result).toBe('push');
     expect(await bankrollDrift(env.DB)).toEqual([]);
   });
 });

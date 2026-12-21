@@ -282,6 +282,9 @@ function reanchored(
       lineTenths: current.lineTenths,
       americanPrice: current.americanPrice,
       otherPrice: leg.altBook.otherPrice,
+      ...(leg.altBook.moneylinePrice === undefined
+        ? {}
+        : { moneylinePrice: leg.altBook.moneylinePrice }),
     },
   };
 }

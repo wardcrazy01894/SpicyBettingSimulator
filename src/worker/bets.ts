@@ -500,6 +500,12 @@ function quoteFor(
   }
 }
 
+/** The book's current moneyline for `side`, or null when it posts none. */
+function moneylineFor(line: EffectiveLine, side: 'home' | 'away'): AmericanPrice | null {
+  if (line.moneyline === null) return null;
+  return side === 'home' ? line.moneyline.homePrice : line.moneyline.awayPrice;
+}
+
 /**
  * The price of the ALTERNATE line a leg asks for (PLAN.md §5.2e):
  *   `undefined`  the leg asks for none, or for the book's own line — an
@@ -521,7 +527,7 @@ function altQuotePrice(
   // spread; restated so this function is total on its own inputs.
   if (leg.market !== 'spread' || (leg.side !== 'home' && leg.side !== 'away')) return null;
   if (line.spread === null || !isLeague(league)) return null;
-  return altSpreadPrice(league, line.spread, leg.side, alt);
+  return altSpreadPrice(league, line.spread, leg.side, alt, moneylineFor(line, leg.side));
 }
 
 /**
@@ -537,12 +543,16 @@ function altBookDetails(
   const spread = line.spread;
   if (leg.market !== 'spread' || spread === null) return {};
   if (!isLeague(league) || !isAltSpreadLeague(league)) return {};
+  if (leg.side !== 'home' && leg.side !== 'away') return {};
+  const moneylinePrice = moneylineFor(line, leg.side);
+  const moneyline = moneylinePrice === null ? {} : { moneylinePrice };
   return leg.side === 'home'
     ? {
         book: {
           lineTenths: spread.homeTenths,
           americanPrice: spread.homePrice,
           otherPrice: spread.awayPrice,
+          ...moneyline,
         },
       }
     : {
@@ -550,6 +560,7 @@ function altBookDetails(
           lineTenths: spread.awayTenths,
           americanPrice: spread.awayPrice,
           otherPrice: spread.homePrice,
+          ...moneyline,
         },
       };
 }

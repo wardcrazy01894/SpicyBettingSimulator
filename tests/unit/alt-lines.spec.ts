@@ -13,6 +13,7 @@ import {
   altSpreadLadder,
   altSpreadPrice,
   isAltSpreadLeague,
+  isMoneylineRung,
 } from '../../src/shared/alt-lines.js';
 import { americanToPrice } from '../../src/shared/odds.js';
 import { validatePlaceBet } from '../../src/shared/validate.js';
@@ -142,6 +143,128 @@ describe('altSpreadPrice', () => {
     // the home side does not: it mirrors home -4.5 on the other side of 4.
     expect(altSpreadPrice('nfl', book, 'away', 45)).toBeLessThan(-110);
     expect(altSpreadPrice('nfl', book, 'away', 25)).toBeGreaterThan(100);
+  });
+
+  describe('with the book moneyline', () => {
+    it('a pick-em rung pays exactly the moneyline, on both sides', () => {
+      for (const league of ['nfl', 'ncaaf', 'nba', 'ncaab'] as const) {
+        const book = spread(-45);
+        expect(altSpreadPrice(league, book, 'home', 0, -198)).toBe(-198);
+        expect(altSpreadPrice(league, book, 'away', 0, 164)).toBe(164);
+      }
+    });
+
+    it('in basketball the half point either side of pick-em is the moneyline too', () => {
+      for (const league of ['nba', 'ncaab'] as const) {
+        const book = spread(-45);
+        expect(altSpreadPrice(league, book, 'home', -5, -198)).toBe(-198);
+        expect(altSpreadPrice(league, book, 'home', 5, -198)).toBe(-198);
+        expect(altSpreadPrice(league, book, 'away', 5, 164)).toBe(164);
+        expect(altSpreadPrice(league, book, 'away', -5, 164)).toBe(164);
+        expect(isMoneylineRung(league, 5)).toBe(true);
+        expect(isMoneylineRung(league, 10)).toBe(false);
+      }
+      // Football can end level: only the pick-em itself is the moneyline.
+      expect(isMoneylineRung('nfl', 0)).toBe(true);
+      expect(isMoneylineRung('nfl', 5)).toBe(false);
+      expect(isMoneylineRung('ncaaf', -5)).toBe(false);
+      expect(isMoneylineRung('mlb', 0)).toBe(false);
+    });
+
+    it('leaves the book line and every unaffected rung as they were', () => {
+      const book = spread(-45, -112, -108);
+      expect(altSpreadPrice('nba', book, 'home', -45, -198)).toBe(-112);
+      // A rung the moneyline does not bound prices exactly as it does without one.
+      expect(altSpreadPrice('nba', book, 'home', -95, -198)).toBe(
+        altSpreadPrice('nba', book, 'home', -95),
+      );
+      expect(altSpreadPrice('nba', book, 'home', -35, -198)).toBe(
+        altSpreadPrice('nba', book, 'home', -35),
+      );
+    });
+
+    it('no rung with points in hand is cheaper than the moneyline, none laying points dearer', () => {
+      const book = spread(-25);
+      // The model alone puts NFL home +0.5 at a lower price than a -400 moneyline would.
+      const modelled = altSpreadPrice('nfl', book, 'home', 5);
+      expect(modelled).not.toBeNull();
+      expect(implied(modelled ?? 0)).toBeLessThan(implied(-400));
+      expect(altSpreadPrice('nfl', book, 'home', 5, -400)).toBe(-400);
+      // And laying half a point cannot cost more than a cheap moneyline.
+      const laying = altSpreadPrice('nfl', book, 'home', -5);
+      expect(implied(laying ?? 0)).toBeGreaterThan(implied(-112));
+      expect(altSpreadPrice('nfl', book, 'home', -5, -112)).toBe(-112);
+    });
+
+    it('ignores a moneyline that contradicts the spread, and an absent one', () => {
+      const book = spread(-45);
+      // Laying 4.5 at -110 but only +120 to win outright: not an anchor.
+      expect(altSpreadPrice('nba', book, 'home', 0, 120)).toBe(
+        altSpreadPrice('nba', book, 'home', 0),
+      );
+      // Getting 4.5 at -110 but -150 to win outright: likewise.
+      expect(altSpreadPrice('nba', book, 'away', 0, -150)).toBe(
+        altSpreadPrice('nba', book, 'away', 0),
+      );
+      expect(altSpreadPrice('nba', book, 'home', 0, null)).toBe(
+        altSpreadPrice('nba', book, 'home', 0),
+      );
+      // Not a legal American price.
+      expect(altSpreadPrice('nba', book, 'home', 0, 50)).toBe(
+        altSpreadPrice('nba', book, 'home', 0),
+      );
+    });
+
+    it('a rung is always the model price or the moneyline, never better than both', () => {
+      // An absurdly cheap moneyline for the spread (a 14-point favourite at
+      // -140) passes the contradiction check, and the bound then hands rungs
+      // that lay points the moneyline's price. That is no gift the moneyline
+      // cell is not already giving: the rung is a HARDER bet at the same price.
+      const book = spread(-140, -115, -115);
+      for (const side of ['home', 'away'] as const) {
+        const ml = side === 'home' ? -140 : -130;
+        const withMl = altSpreadLadder('nfl', book, side, ml);
+        const model = altSpreadLadder('nfl', book, side);
+        withMl.forEach((rung, i) => {
+          expect([model[i]?.americanPrice, ml]).toContain(rung.americanPrice);
+        });
+      }
+      expect(altSpreadPrice('nfl', book, 'home', -95, -140)).toBe(-140);
+    });
+
+    it('when the book line is itself a basketball half point, pick-em still pays the moneyline', () => {
+      const book = spread(-5, -110, -110);
+      expect(altSpreadPrice('nba', book, 'home', -5, -118)).toBe(-110); // the book's own line
+      expect(altSpreadPrice('nba', book, 'home', 0, -118)).toBe(-118);
+      expect(altSpreadPrice('nba', book, 'home', 5, -118)).toBe(-118);
+    });
+
+    it.each(ALT_SPREAD_LEAGUES)('%s: the ladder stays in order with a moneyline', (league) => {
+      const cases: readonly (readonly [number, number, number])[] = [
+        [-45, -198, 164],
+        [-25, -142, 120],
+        [-15, -122, 102],
+        [-70, -320, 255],
+        [35, 142, -170],
+      ];
+      for (const [homeTenths, mlHome, mlAway] of cases) {
+        for (const side of ['home', 'away'] as const) {
+          const ml = side === 'home' ? mlHome : mlAway;
+          const ladder = altSpreadLadder(league, spread(homeTenths), side, ml);
+          expect(ladder).toHaveLength(21);
+          for (let i = 1; i < ladder.length; i++) {
+            const easier = ladder[i];
+            const harder = ladder[i - 1];
+            if (easier === undefined || harder === undefined) throw new Error('unreachable');
+            expect(implied(easier.americanPrice)).toBeGreaterThanOrEqual(
+              implied(harder.americanPrice),
+            );
+          }
+          const pickem = ladder.find((rung) => rung.lineTenths === 0);
+          if (pickem !== undefined) expect(pickem.americanPrice).toBe(ml);
+        }
+      }
+    });
   });
 
   it('refuses what is not on the ladder', () => {

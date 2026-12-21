@@ -313,9 +313,12 @@ the one failure mode the whole checklist has.
    8k. **Alternate spreads are SYNTHETIC and stay within 5 points of the book
    (PLAN.md §5.2e, 2026-11-29).** A spread leg may name `altLineTenths`; the
    SERVER prices it with `altSpreadPrice` (`src/shared/alt-lines.ts`) from the
-   book's current spread, and the client's copy of that function only draws the
-   picker — rule 8 is unchanged, and `expected` on such a leg is the alternate
-   line and price. The leg is stored as an ordinary leg with a moved line:
+   book's current spread, and the client's copy of that function only draws
+   the picker — rule 8 is unchanged, and `expected` on such a leg is the
+   alternate line and price. A PICK'EM rung pays exactly the book's current
+   moneyline (`isMoneylineRung`; in basketball ±0.5 too, 2026-12-21), which
+   also bounds the rungs either side of it; with no usable moneyline the
+   ladder is the model's alone. The leg is stored as an ordinary leg with a moved line:
    `line_tenths` the alternate, `original_line_tenths` the book's,
    `american_price` REAL (never the teaser placeholder), so grading and
    settlement need nothing. `original_line_tenths IS NOT NULL` means "teased"
