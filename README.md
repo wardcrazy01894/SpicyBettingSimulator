@@ -173,6 +173,21 @@ committed, so after changing the SVG run `npm run icons`. Keep the SVG free of
 `<text>`: the "$" is a stroked path so the rasters don't depend on the fonts of
 whichever machine regenerates them.
 
+### Share image
+
+`public/og-image.png` (1200×630) is the picture X, iMessage, Slack and Discord
+show when someone posts a link to the app. X shows no card at all for a page
+without one, and here a missing file would not even be a 404: the assets
+binding answers any unknown path with `index.html`. `tests/unit/social-card.spec.ts`
+fails if the image, its tags in `index.html` or `summary_large_image` go
+missing.
+
+Its source is `scripts/og-image/index.html`; after a branding change run
+`npm run og-image` (a headless Chrome screenshot; `CHROME=` overrides the
+binary) and commit the PNG. The card carries the app's own name, coin and
+colours only: no league, team or sportsbook marks. The image URLs in
+`index.html` are absolute, so they change with the app's address.
+
 ## Deploy
 
 Merging to `main` deploys: the workflow applies any pending migrations and then

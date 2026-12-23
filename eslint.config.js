@@ -28,6 +28,10 @@ export default tseslint.config(
           // Files outside every tsconfig project (this config, the .mjs scripts)
           // are linted without type information via disableTypeChecked below.
           allowDefaultProject: ['eslint.config.js', 'scripts/*.mjs'],
+          // The default ceiling is 8 such files and scripts/og-image.mjs made
+          // nine. It is a lint-speed guard, not a rule: every script is still
+          // linted. Raise it again only for another small standalone script.
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 12,
         },
         tsconfigRootDir: import.meta.dirname,
       },
