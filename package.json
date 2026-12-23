@@ -34,6 +34,7 @@
     "db:reconcile": "node scripts/reconcile.mjs",
     "admin:hash": "node scripts/admin-hash.mjs",
     "icons": "node scripts/icons.mjs",
+    "og-image": "node scripts/og-image.mjs",
     "deploy": "npm run build:web && wrangler deploy",
     "cf-typegen": "wrangler types"
   },
