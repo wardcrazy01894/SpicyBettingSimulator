@@ -325,6 +325,13 @@ npx wrangler d1 execute spicybetting --remote --command "SELECT created_at, user
   15-minute discovery grid, never on a general tick, so a failed first fetch of a new day never
   takes a tick from the live slates (PLAN §24.7 (c)).
 
+- **"TBD" teams (since 2026-12-28, PLAN §8.5, CLAUDE.md rule 8j).** ESPN lists a bracket game (the
+  College Football Playoff) before its teams are known, as "TBD" with team id `-1` / `-2`. When ESPN
+  names the real team the next refresh fills in that side's team id and abbreviation, once, and logs
+  `[ingest] … placeholder team(s) resolved`. A side that already holds a real team never changes. A
+  card still reading "TBD" after ESPN shows the team means the game's target has not refreshed yet:
+  use the card's Refresh button.
+
 - **Swapped home/away (since 2026-11-08, PLAN §8.5, CLAUDE.md rule 8j).** ESPN re-publishes some
   neutral-site events with the two teams' `homeAway` exchanged between the day the event appears and
   game day. A game's orientation is fixed when its row is first inserted; a payload that arrives the

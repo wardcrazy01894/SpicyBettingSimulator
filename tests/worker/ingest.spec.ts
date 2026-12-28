@@ -24,6 +24,7 @@ import {
   claimDueTargets,
   computeNextRunAt,
   GAME_LIVE_SQL,
+  TEAM_RESOLVE_SQL,
   ingestTarget,
   isDiscoveryTick,
   lineGapsOf,
@@ -2827,5 +2828,154 @@ describe('home/away orientation is fixed at first sight (PLAN.md §8.5)', () => 
     // Identity columns are INSERT-only, so the abbrs stay; the live fields follow the payload.
     expect(row?.home_abbr).toBe('CIN');
     expect(row?.home_name).toBe('TB Full Name');
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * a placeholder ("TBD") team is filled in once ESPN names it (PLAN.md §8.5)
+ *
+ * 2026-12-28: the College Football Playoff quarterfinals were first stored
+ * "TBD @ UTAH" (team id -2). When ESPN named the real team, (B) wrote its
+ * name and logo but the INSERT-only id and abbr stayed "-2" / "TBD".
+ * ------------------------------------------------------------------ */
+
+describe('a placeholder ("TBD") team is filled in once ESPN names it (PLAN.md §8.5)', () => {
+  const GAME = 'nfl:401872925';
+
+  it('the real team replaces the placeholder id and abbr, and the known side does not move', async () => {
+    const t = await sundayNflTarget();
+    await ingestSlate([spec({ awayAbbr: 'TBD', odds: undefined })], T0, t);
+    const before = await sidesRow(GAME);
+    expect(before?.away_team_id).toBe('-2');
+    expect(before?.away_abbr).toBe('TBD');
+
+    await ingestSlate([spec({})], T0 + HOUR, t);
+    const after = await sidesRow(GAME);
+    expect(after?.away_abbr).toBe('TB');
+    expect(after?.away_team_id).not.toBe('-2');
+    expect(after?.away_name).toBe('TB Full Name');
+    expect(after?.home_team_id).toBe(before?.home_team_id);
+    expect(after?.home_abbr).toBe('CIN');
+    // The line arrives with the team and is stored in the row's orientation.
+    expect((await lineRow(GAME))?.spread_home_tenths).toBe(-35);
+  });
+
+  it('both sides TBD are both filled in, in the orientation ESPN first names them', async () => {
+    const t = await sundayNflTarget();
+    await ingestSlate([spec({ homeAbbr: 'TBD', awayAbbr: 'TBD', odds: undefined })], T0, t);
+    expect((await sidesRow(GAME))?.home_team_id).toBe('-1');
+    await ingestSlate([spec({})], T0 + HOUR, t);
+    const row = await sidesRow(GAME);
+    expect(row?.home_abbr).toBe('CIN');
+    expect(row?.away_abbr).toBe('TB');
+  });
+
+  it('the known team anchors the orientation when ESPN names the other one with the sides exchanged', async () => {
+    const t = await sundayNflTarget();
+    await ingestSlate([spec({ awayAbbr: 'TBD', odds: undefined })], T0, t);
+    espn.set(t.key, [
+      spec({ homeAbbr: 'TB', awayAbbr: 'CIN', status: 'post', homeScore: 30, awayScore: 20 }),
+    ]);
+    const result = await ingestTarget(env, new EspnProvider(env), t, T0 + 4 * HOUR);
+    expect(result.error).toBeNull();
+    expect(result.sidesReoriented).toBe(1);
+    const row = await sidesRow(GAME);
+    expect(row?.home_abbr).toBe('CIN');
+    expect(row?.home_score).toBe(20);
+    expect(row?.away_abbr).toBe('TB');
+    expect(row?.away_score).toBe(30);
+  });
+
+  it('once resolved the side is an identity again: a later swap is re-oriented, a different team is not written', async () => {
+    const t = await sundayNflTarget();
+    await ingestSlate([spec({ awayAbbr: 'TBD', odds: undefined })], T0, t);
+    await ingestSlate([spec({ odds: undefined })], T0 + HOUR, t);
+    const resolved = await sidesRow(GAME);
+
+    await ingestSlate([spec({ awayAbbr: 'KC', odds: undefined })], T0 + 2 * HOUR, t);
+    const row = await sidesRow(GAME);
+    expect(row?.away_team_id).toBe(resolved?.away_team_id);
+    expect(row?.away_abbr).toBe('TB');
+  });
+
+  it('a payload that still says TBD writes nothing to the identity columns', async () => {
+    const t = await sundayNflTarget();
+    await ingestSlate([spec({ awayAbbr: 'TBD', odds: undefined })], T0, t);
+    const res = await ingestSlate([spec({ awayAbbr: 'TBD', odds: undefined })], T0 + 10 * MIN, t);
+    expect(res.gamesUpserted).toBe(0);
+    expect((await sidesRow(GAME))?.away_abbr).toBe('TBD');
+  });
+
+  it('the resolve statements cannot move a real team: run by hand against a resolved row they change nothing', async () => {
+    const t = await sundayNflTarget();
+    await ingestSlate([spec({})], T0, t);
+    const before = await sidesRow(GAME);
+    for (const side of ['home', 'away'] as const) {
+      const res = await env.DB.prepare(TEAM_RESOLVE_SQL[side].game)
+        .bind('999', 'XXX', T0 + HOUR, GAME, '998')
+        .run();
+      expect(res.meta.changes).toBe(0);
+    }
+    expect(await sidesRow(GAME)).toEqual(before);
+  });
+
+  it('a leg placed while the side read TBD has its display abbr filled in too; its side, line and price are untouched', async () => {
+    const t = await sundayNflTarget();
+    await ingestSlate([spec({ awayAbbr: 'TBD', odds: undefined })], T0, t);
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO users (id, username, display_name, client_iterations, server_salt,
+                            server_iterations, password_hash, created_at, updated_at)
+         VALUES ('u-tbd', 'tbduser', 'Alex', 210000, X'00', 1000, X'00', ?1, ?1)`,
+      ).bind(T0),
+      env.DB.prepare(
+        `INSERT INTO bankrolls (id, user_id, name, kind, balance_cents, created_at, updated_at)
+         VALUES ('b-tbd', 'u-tbd', 'Main', 'main', 0, ?1, ?1)`,
+      ).bind(T0),
+      env.DB.prepare(
+        `INSERT INTO bets (id, user_id, bankroll_id, league, season, bet_type, leg_count,
+                           stake_cents, american_price, potential_payout_cents, status,
+                           placed_at, earliest_kickoff_at, created_at, updated_at)
+         VALUES ('bet-tbd', 'u-tbd', 'b-tbd', 'nfl', 2026, 'straight', 1, 1000, -110, 1909,
+                 'pending', ?1, ?1, ?1, ?1)`,
+      ).bind(T0),
+      env.DB.prepare(
+        `INSERT INTO bet_legs (id, bet_id, leg_index, game_id, league, market, side, line_tenths,
+                               american_price, provider, line_captured_at, snapshot_at,
+                               kickoff_at_snapshot, home_abbr, away_abbr)
+         VALUES ('leg-tbd', 'bet-tbd', 0, ?1, 'nfl', 'spread', 'away', 35, -110, 'draftkings',
+                 ?2, ?2, ?2, 'CIN', 'TBD')`,
+      ).bind(GAME, T0),
+    ]);
+
+    await ingestSlate([spec({})], T0 + HOUR, t);
+    const leg = await env.DB.prepare(
+      `SELECT home_abbr, away_abbr, side, line_tenths, american_price FROM bet_legs WHERE id = 'leg-tbd'`,
+    ).first();
+    expect(leg).toEqual({
+      home_abbr: 'CIN',
+      away_abbr: 'TB',
+      side: 'away',
+      line_tenths: 35,
+      american_price: -110,
+    });
+    // This file's per-test reset deletes `games`; take the leg's FK chain out first.
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM bet_legs WHERE id = 'leg-tbd'`),
+      env.DB.prepare(`DELETE FROM bets WHERE id = 'bet-tbd'`),
+      env.DB.prepare(`DELETE FROM bankrolls WHERE id = 'b-tbd'`),
+      env.DB.prepare(`DELETE FROM users WHERE id = 'u-tbd'`),
+    ]);
+  });
+
+  it('never names the team already on the other side', async () => {
+    const t = await sundayNflTarget();
+    await ingestSlate([spec({ awayAbbr: 'TBD', odds: undefined })], T0, t);
+    const before = await sidesRow(GAME);
+    const res = await env.DB.prepare(TEAM_RESOLVE_SQL.away.game)
+      .bind(before?.home_team_id, 'CIN', T0 + HOUR, GAME, before?.home_team_id)
+      .run();
+    expect(res.meta.changes).toBe(0);
+    expect((await sidesRow(GAME))?.away_abbr).toBe('TBD');
   });
 });

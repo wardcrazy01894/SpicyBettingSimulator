@@ -12,6 +12,7 @@ import {
   readEntry,
   resetResourceStore,
   run,
+  runPinned,
   subscribeToResources,
 } from '../../src/web/hooks/resource-store.js';
 
@@ -201,5 +202,35 @@ describe('resource-store: subscribers', () => {
     const calls = listener.mock.calls.length;
     clearCache();
     expect(listener.mock.calls.length).toBe(calls);
+  });
+});
+
+/**
+ * 2026-12-28: `useResource` handed the cache `() => ref.current()`, so every
+ * key one hook instance had shown shared its CURRENT fetcher. Placing a bet on
+ * the NBA board (`invalidate('games')`) refilled the cached NFL board with
+ * the NBA slate, and the NFL tab showed NBA games until the next poll.
+ */
+describe('runPinned', () => {
+  it("an invalidation re-runs each key with ITS OWN fetcher, not the hook's current one", async () => {
+    const calls: string[] = [];
+    const fetcherFor = (league: string) => (): Promise<unknown> => {
+      calls.push(league);
+      return Promise.resolve(`${league} slate`);
+    };
+    // One hook instance: the ref follows the latest render.
+    const ref = { current: fetcherFor('nfl') };
+    await runPinned('games:nfl', ref);
+    ref.current = fetcherFor('nba');
+    await runPinned('games:nba', ref);
+    expect(readEntry('games:nfl').data).toBe('nfl slate');
+
+    invalidate('games');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(calls).toEqual(['nfl', 'nba', 'nfl', 'nba']);
+    expect(readEntry('games:nfl').data).toBe('nfl slate');
+    expect(readEntry('games:nba').data).toBe('nba slate');
   });
 });

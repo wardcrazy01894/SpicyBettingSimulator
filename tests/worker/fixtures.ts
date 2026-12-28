@@ -242,7 +242,8 @@ function buildOdds(odds: EventSpecOdds): Record<string, unknown> {
 
 function buildCompetitor(spec: EventSpec, side: 'home' | 'away'): Record<string, unknown> {
   const abbr = side === 'home' ? spec.homeAbbr : spec.awayAbbr;
-  const id = teamId(spec.league, abbr);
+  // ESPN's placeholder for a team it does not know yet: "TBD", id -1 / -2.
+  const id = abbr === 'TBD' ? (side === 'home' ? '-1' : '-2') : teamId(spec.league, abbr);
   const rank = side === 'home' ? spec.homeRank : spec.awayRank;
   const conferenceId = side === 'home' ? spec.homeConferenceId : spec.awayConferenceId;
   const raw = side === 'home' ? spec.homeScoreRaw : spec.awayScoreRaw;

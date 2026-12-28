@@ -302,7 +302,13 @@ the one failure mode the whole checklist has.
    (`src/shared/orientation.ts`) swaps such a payload — scores, names, logos,
    ranks, conferences AND its line's spread/moneyline sides — onto the stored
    row before any statement is built. Never "fix" this by updating the identity
-   columns: that re-grades every leg on the game against the other team. A swap
+   columns: that re-grades every leg on the game against the other team. The
+   ONE exception is a PLACEHOLDER team (2026-12-28): ESPN lists a bracket game
+   (the CFP) as "TBD", team id `-1` / `-2`, and names the real team later. A
+   placeholder id names nobody, so it matches any team in `orientationOf` (the
+   known team still anchors the orientation) and `TEAM_RESOLVE_SQL` fills in
+   that side's id and abbr once — guarded in its `WHERE` by
+   `<side>_team_id LIKE '-%'`, so it can never move a real team. A swap
    is counted in `stats.sidesReoriented` (plus one `[ingest]` log line), never
    a parser warning. The secondary matcher applies the same idea the other way
    (PLAN.md §21.7 pass 3, 2026-11-09): a NEUTRAL-SITE game the Odds API lists
