@@ -112,6 +112,25 @@ export async function run(key: string, load: () => Promise<unknown>): Promise<vo
   if (again) void run(key, load);
 }
 
+/**
+ * Start `key` with the fetcher the hook's ref holds RIGHT NOW, pinned.
+ *
+ * The cache keeps each entry's loader so `invalidate()` can re-run it later,
+ * and that loader must belong to the KEY. `useResource` holds its fetcher in
+ * one ref that follows the latest render, so handing the cache
+ * `() => ref.current()` gave every key that hook instance had ever shown the
+ * CURRENT key's fetcher: place a bet on the NBA board and
+ * `invalidate('games')` refilled the cached NFL board with the NBA slate,
+ * which the NFL tab then showed until the next poll (2026-12-28). Reading the
+ * ref once, here, pins the fetcher that was rendered with this key.
+ */
+export function runPinned(
+  key: string,
+  fetcherRef: { readonly current: () => Promise<unknown> },
+): Promise<void> {
+  return run(key, fetcherRef.current);
+}
+
 /** Drop every cache entry whose key starts with `prefix`, then refetch it. */
 export function invalidate(prefix: string): void {
   for (const [key, entry] of [...cache.entries()]) {

@@ -2303,6 +2303,28 @@ and at a neutral site "CAL VS HOU" is neither orientation. The count is
 line per run that swapped anything. Repairing the two live rows and the one bet
 is in docs/OPERATIONS.md under "Swapped home/away".
 
+**A placeholder team is not an identity (2026-12-28).** ESPN lists a bracket game
+before its teams are known: the College Football Playoff quarterfinals arrived
+"TBD @ UTAH" with team id `-2` (`-1` for a home placeholder), and ESPN named the
+real team later under the same event id. With the identity columns INSERT-only,
+(B) wrote the new name and logo but the card kept the abbreviation "TBD" and the
+row kept id `-2` — which would also have hidden a later `homeAway` swap, because
+the stored pair never matched the payload's. A placeholder id (any id starting
+with `-`; every real ESPN team id is a positive integer) names nobody, so:
+`orientationOf` lets a stored placeholder side match any team — the KNOWN team
+anchors the orientation, so "MIA @ UTAH" re-published as "UTAH @ MIA" is still
+swapped onto the row — and `orientSlate` reports each stored placeholder side
+the payload now names a real team for. `upsertSlate` fills those in with (C),
+`TEAM_RESOLVE_SQL`: one `UPDATE games SET <side>_team_id, <side>_abbr` whose
+`WHERE` requires the stored id to be a placeholder (`LIKE '-%'`) and the other
+side to be a different team, so it can never move a real team; and, first in the
+same batch, one `UPDATE bet_legs` that gives a leg placed while the side read
+"TBD" the real abbreviation in its display snapshot (its side, line and price are
+untouched, so grading is unaffected). Both are issued only for a resolved side —
+normally none — write no indexed column, and are logged as one
+`[ingest] … placeholder team(s) resolved` line. Once filled in, the side is an
+identity like any other.
+
 **L2 — no line writes for non-scheduled games.** Measured on the committed
 samples: **0 of 84** in-progress/final events carried odds, **16 of 16** scheduled
 NFL events did. Writing `game_lines` for a live game is therefore pure waste. The
@@ -3589,7 +3611,11 @@ Three contexts, each a `useReducer`; no Redux, no react-query.
 - **Data fetching** — `useResource<T>(key, fetcher)` in `src/web/hooks/useResource.ts`,
   over a plain module-level `resource-store.ts`: in-memory cache, `refetch()`,
   stale-while-revalidate and an `invalidate(keyPrefix)` used after a successful
-  bet mutation. `hooks/useApi.ts` wraps it into the named calls
+  bet mutation. The cache keeps each entry's loader so `invalidate` can re-run
+  it, and that loader is the fetcher rendered WITH that key (`runPinned`),
+  never a closure over the hook's latest fetcher: one hook instance shows many
+  keys (the board's league tabs), and before 2026-12-28 an `invalidate('games')`
+  refilled every cached league with the current tab's slate. `hooks/useApi.ts` wraps it into the named calls
   (`useGames`, `useBets`, `usePlayerBets`, `useBalances`, `useLedger`,
   `useLeaderboard`), and `hooks/useNow.ts` supplies the ticking clock and the
   poll interval. `usePlayerBets` keys under the `bets:` prefix on purpose, so

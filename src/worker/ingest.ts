@@ -72,6 +72,7 @@ import {
 } from '../shared/constants.js';
 import type { ParseWarning } from '../shared/espn.js';
 import { orientSlate } from '../shared/orientation.js';
+import type { ResolvedSide } from '../shared/orientation.js';
 import type { StoredSides } from '../shared/orientation.js';
 import {
   LIVE_HORIZON_MS,
@@ -953,7 +954,8 @@ export function toSlateTarget(row: IngestTargetRow): SlateTarget {
  *     are built, so the identity columns never need to move and every side
  *     field lands on the team it describes. Never update the team ids/abbrs
  *     here instead: that re-grades every bet on the game against the other
- *     team.
+ *     team. The one sanctioned write to them is (C), `TEAM_RESOLVE_SQL`,
+ *     which fills in a PLACEHOLDER ("TBD") team and nothing else.
  */
 
 /** The three INDEXED mutable columns. A change here is what (A) exists for. */
@@ -1114,6 +1116,54 @@ ON CONFLICT(game_id, provider) DO UPDATE SET
   seen_at = excluded.seen_at
 WHERE ${LINE_OLD_TUPLE} IS NOT ${LINE_NEW_TUPLE}
    OR game_lines.seen_at < excluded.seen_at - ${String(LINE_SEEN_TOUCH_MS)}`;
+
+/**
+ * (C) FILLING IN A PLACEHOLDER TEAM (2026-12-28, PLAN.md §8.5). ESPN lists a
+ * bracket game before its teams are known ("TBD", team id -1 / -2) and names
+ * the real team later under the same event id. The identity columns are
+ * INSERT-only for a REAL team; a placeholder names nobody, so it is filled in
+ * exactly once. The guard is in the WHERE (CLAUDE.md rule 5): the statement
+ * can only ever replace an id that starts with '-', never a real one, and
+ * never with the team already on the other side. Issued only for the sides
+ * `orientSlate` reports as resolved — normally none — so it costs nothing on
+ * an ordinary refresh. No indexed column is written: 1 row.
+ *
+ * The leg statement runs FIRST in the same batch: a leg placed while the side
+ * still read "TBD" carries that abbr in its display snapshot, and it is
+ * matched against the row's abbr while the row still holds the placeholder.
+ * It touches no line, price or side, so grading (rule 7) is unaffected.
+ */
+export const TEAM_RESOLVE_SQL = {
+  home: {
+    legs: `UPDATE bet_legs SET home_abbr = ?
+            WHERE game_id = ?
+              AND home_abbr = (SELECT home_abbr FROM games
+                                WHERE id = ? AND home_team_id LIKE '-%' AND away_team_id <> ?)`,
+    game: `UPDATE games SET home_team_id = ?, home_abbr = ?, updated_at = ?
+            WHERE id = ? AND home_team_id LIKE '-%' AND away_team_id <> ?`,
+  },
+  away: {
+    legs: `UPDATE bet_legs SET away_abbr = ?
+            WHERE game_id = ?
+              AND away_abbr = (SELECT away_abbr FROM games
+                                WHERE id = ? AND away_team_id LIKE '-%' AND home_team_id <> ?)`,
+    game: `UPDATE games SET away_team_id = ?, away_abbr = ?, updated_at = ?
+            WHERE id = ? AND away_team_id LIKE '-%' AND home_team_id <> ?`,
+  },
+} as const;
+
+function teamResolveStatements(
+  env: Env,
+  resolved: ResolvedSide,
+  now: EpochMs,
+): D1PreparedStatement[] {
+  const sql = TEAM_RESOLVE_SQL[resolved.side];
+  const { gameId, teamId, abbr } = resolved;
+  return [
+    env.DB.prepare(sql.legs).bind(abbr, gameId, gameId, teamId),
+    env.DB.prepare(sql.game).bind(teamId, abbr, now, gameId, teamId),
+  ];
+}
 
 function gameStatement(env: Env, game: Game, now: EpochMs): D1PreparedStatement {
   return env.DB.prepare(GAME_UPSERT_SQL).bind(
@@ -1283,7 +1333,9 @@ const STORED_SIDES_CHUNK = 90;
  * The stored `home_team_id` / `away_team_id` of every game in the slate that
  * already has a row, keyed by game id. Read-then-write is safe HERE (contrast
  * CLAUDE.md rule 5): the identity columns are INSERT-only, so what this reads
- * cannot change under the upsert; and a game not yet stored is simply absent
+ * cannot change under the upsert — a PLACEHOLDER ("TBD") side is the one
+ * exception, and the statement that fills it in re-checks the placeholder in
+ * its own WHERE (`TEAM_RESOLVE_SQL`); and a game not yet stored is simply absent
  * and takes the INSERT path in the orientation it arrived in.
  */
 async function loadStoredSides(
@@ -1354,6 +1406,24 @@ export async function upsertSlate(
     // as one changed game; both applying (a status transition that also moved a
     // rank) is still one game.
     if (changesAt(gameResults, i) + changesAt(gameResults, i + 1) > 0) games += 1;
+  }
+
+  // A stored "TBD" side the payload now names a real team for is filled in
+  // here, in its own batch so the (A, B) pairing above stays intact. Normally
+  // empty. A failure leaves the placeholder in place and the next run retries.
+  if (oriented.resolved.length > 0) {
+    const resolveResults = await runChunked(
+      env.DB,
+      oriented.resolved.flatMap((r) => teamResolveStatements(env, r, now)),
+    );
+    for (let i = 0; i < resolveResults.length; i += 1) {
+      rowsWritten += rowsWrittenAt(resolveResults, i);
+    }
+    console.warn(
+      `[ingest] ${String(oriented.resolved.length)} placeholder team(s) resolved: ${oriented.resolved
+        .map((r) => `${r.gameId} ${r.side} = ${r.abbr}`)
+        .join(', ')}`,
+    );
   }
 
   // Lines go AFTER games in their own batch: `game_lines.game_id` has an FK to
