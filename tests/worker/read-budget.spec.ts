@@ -72,7 +72,10 @@ describe('migration 0015: the read-budget indexes', () => {
       'idx_job_runs_started',
     ]);
     const sql = new Map(rows.results.map((r) => [r.name, r.sql.replace(/\s+/g, ' ')]));
-    expect(sql.get('idx_bet_legs_ungraded')).toContain('bet_legs(game_id) WHERE result IS NULL');
+    // Narrowed by 0016: retired (dead) legs are not in it — retired-legs.spec.ts.
+    expect(sql.get('idx_bet_legs_ungraded')).toContain(
+      'bet_legs(game_id) WHERE result IS NULL AND retired_at IS NULL',
+    );
     expect(sql.get('idx_job_runs_running')).toContain(
       "job_runs(job, started_at) WHERE status = 'running'",
     );

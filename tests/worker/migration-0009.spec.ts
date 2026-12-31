@@ -141,6 +141,9 @@ async function rerun(...prefixes: string[]): Promise<void> {
   // two job_runs indexes are untouched and are not re-run.
   if (prefixes.some((p) => ['0005_', '0008_', '0009_', '0010_', '0013_', '0014_'].includes(p))) {
     queries.push(...migration('0015_').filter((q) => q.includes('idx_bet_legs_ungraded')));
+    // The rebuilt bet_legs predates `retired_at`: 0016 (whole) adds the column
+    // back and narrows that index to it (PLAN.md §8.6b).
+    queries.push(...migration('0016_'));
   }
   await env.DB.batch(queries.map((q) => env.DB.prepare(q)));
 }

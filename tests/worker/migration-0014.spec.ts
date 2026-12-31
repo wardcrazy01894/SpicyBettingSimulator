@@ -92,7 +92,13 @@ function migration0014(): readonly string[] {
     if (m === undefined) throw new Error(`${prefix} not in TEST_MIGRATIONS`);
     return m.queries;
   };
-  return [...pick('0014_'), ...pick('0015_').filter((q) => q.includes('idx_bet_legs_ungraded'))];
+  return [
+    ...pick('0014_'),
+    ...pick('0015_').filter((q) => q.includes('idx_bet_legs_ungraded')),
+    // The rebuilt bet_legs predates `retired_at`: 0016 (whole) adds the column
+    // back and narrows that index to it (PLAN.md §8.6b).
+    ...pick('0016_'),
+  ];
 }
 
 async function rerun0014(): Promise<void> {

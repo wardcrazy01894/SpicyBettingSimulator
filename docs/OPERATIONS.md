@@ -122,6 +122,7 @@ Applied migrations, newest last:
 | `0013_basketball_leagues.sql`      | REBUILDS `games`, `game_lines`, `bets`, `bet_legs`, `ledger` and `ingest_targets` (rows copied, each table from its LAST definer, ledger triggers recreated after the copy) so four league CHECKs admit `'ncaab'` and `'nba'` (PLAN §24.9, M13c)          | on merge of M13c, by the Deploy workflow — **GATED**: only on a Tuesday or Wednesday, right after a refresh tick, and only after the write estimate below is under 60,000 rows (PLAN §24.9); above it, stop and ask the owner. Run `npm run db:reconcile -- --remote` afterwards |
 | `0014_bet_legs_teaser_middle.sql`  | REBUILDS `bet_legs` alone (rows copied; `bets` and `ledger` untouched) so `UNIQUE (bet_id, game_id, market)` becomes `UNIQUE (bet_id, game_id, market, side)`, plus the `bet_legs_bi_middle_teaser_only` trigger — teaser middles (PLAN §5.2d)            | on merge to `main`, by the Deploy workflow — it writes about 7 rows per `bet_legs` row, so count the legs first (the row-count query below) and keep it off a Saturday; run `npm run db:reconcile -- --remote` afterwards                                                        |
 | `0015_read_budget_indexes.sql`     | Three `CREATE INDEX` and nothing else: `idx_job_runs_running` (partial), `idx_job_runs_started`, `idx_bet_legs_ungraded` (partial) — the D1 read budget (PLAN §8.6b). No rebuild, no row changes                                                          | on merge to `main`, by the Deploy workflow — a one-off write of about one row per `job_runs` row (≤ ~2,200) to build the indexes; nothing to reconcile                                                                                                                           |
+| `0016_bet_legs_retired_at.sql`     | `ADD COLUMN bet_legs.retired_at` and `idx_bet_legs_ungraded` recreated as `WHERE result IS NULL AND retired_at IS NULL` — retired legs (PLAN §8.6b). No rebuild, no backfill, no row changes                                                              | on merge to `main`, by the Deploy workflow — about one row written per ungraded leg (~100) to rebuild the index; the next daily maintenance run then retires the dead legs (~90 rows, once); nothing to reconcile                                                                |
 
 (0003, 0004, 0005 and 0006 were written on parallel branches and numbered by reservation; wrangler
 applies whatever is unapplied by name, so a gap or an out-of-order merge is not an error.)
@@ -556,6 +557,20 @@ four scheduled statements being ≈ 1.7 million of it; the expected figure after
 is ≈ 0.35 million. If a statement that runs every tick shows an `avgRowsRead`
 in the hundreds, it is scanning: `EXPLAIN QUERY PLAN` it, and pin the fixed plan
 in `tests/worker/read-budget.spec.ts`.
+
+The leg follow-up (`… FROM bet_legs l CROSS JOIN games g …`) reads about two
+rows per LIVE ungraded leg. Since migration 0016 the daily maintenance job
+retires the legs that can never be graded (a cancelled bet's, mostly), so its
+`avgRowsRead` should track the open bets and not climb. To see what is in its
+index, and what is waiting for the next maintenance run:
+
+```bash
+npx wrangler d1 execute spicybetting --remote --command "SELECT b.status, COUNT(*) AS legs FROM bet_legs l JOIN bets b ON b.id = l.bet_id WHERE l.result IS NULL AND l.retired_at IS NULL GROUP BY 1"
+```
+
+`cancelled` rows there are legs cancelled since the last 08:30 UTC run. A
+count that survives a run means the sweep is not running — look at the
+maintenance job on the admin Jobs page.
 
 ## Checks
 

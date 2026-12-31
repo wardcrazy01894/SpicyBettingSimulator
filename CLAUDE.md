@@ -369,6 +369,17 @@ the one failure mode the whole checklist has.
      table takes its indexes along), so those specs also re-run that one
      statement of 0015. New SQL on a cron gets an `EXPLAIN QUERY PLAN` first:
      D1 bills rows SCANNED, and the 5M/day allowance is account-wide.
+     `0016_bet_legs_retired_at.sql` (2026-12-31) adds `bet_legs.retired_at`
+     (plain `ADD COLUMN`, no rebuild, no backfill) and recreates
+     `idx_bet_legs_ungraded` as `WHERE result IS NULL AND retired_at IS NULL`.
+     The daily maintenance job's `retireDeadLegs` stamps the legs that will
+     never be graded (a cancelled bet's; a settled bet's on a game `canceled`
+     before the follow-up's 14-day window) so the leg follow-up stops reading
+     them every settle run. `retired_at` is a READ-BUDGET MARKER ONLY: never
+     put it in a response, a grade or a statistic, and never write `result`
+     for a retired leg. **A later rebuild of `bet_legs` must carry
+     `retired_at` across and recreate the index with THAT predicate**, so the
+     rebuild specs now compose forward through all of 0016.
      `0009_mlb_league.sql` (M12a, written from PLAN.md §23.3 verbatim, in the
      same PR as the code that writes `'mlb'` rows) is a children-first rebuild
      of `games`, `game_lines`, `bets`, `bet_legs`, `ledger` and
