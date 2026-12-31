@@ -282,6 +282,18 @@ describe('GET /api/bankroll', () => {
     expect(nfl.record).toEqual({ won: 0, lost: 0, push: 0, void: 0 });
     // ...but the money it cost is in the balance under both.
     expect(nfl.balanceCents).toBe(all.balanceCents);
+
+    // `?league=mixed` is that bet on its own (My Bets' Mixed tab), so the
+    // per-league figures plus mixed add up to the unfiltered one.
+    const mixed = await mainBalance(await get('/api/bankroll?league=mixed', alex.cookie));
+    expect(mixed.record).toEqual({ won: 0, lost: 1, push: 0, void: 0 });
+    expect(mixed.profitCents).toBe(-4000);
+    let sum = 0;
+    for (const league of [...LEAGUES, 'mixed']) {
+      sum += (await mainBalance(await get(`/api/bankroll?league=${league}`, alex.cookie)))
+        .profitCents;
+    }
+    expect(sum).toBe(all.profitCents);
   });
 
   it('requires auth; the league filter is optional but must be a known value', async () => {

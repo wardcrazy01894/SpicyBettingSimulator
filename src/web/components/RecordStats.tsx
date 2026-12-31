@@ -72,8 +72,8 @@ export function ScopeNote(props: { readonly scope: Scope }): ReactElement | null
   return (
     <p className="muted scope-note">
       {props.scope === 'mixed'
-        ? 'Parlays and teasers whose legs span more than one sport.'
-        : 'A parlay that mixes sports counts under Mixed, not here.'}{' '}
+        ? 'Parlays and teasers whose legs span more than one league.'
+        : 'A parlay that mixes leagues counts under Mixed, not here.'}{' '}
       The money is the whole account either way.
     </p>
   );

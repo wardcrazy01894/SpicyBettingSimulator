@@ -89,7 +89,7 @@ a badge goes beside your name — 💀 the first time, 🍤 the second, a photo 
    riding) minus what the house has put in. My Bets, the leaderboard and
    every player's page have an **All / NFL / NCAAF / MLB / NCAAB / NBA / Mixed** switch, so "how am
    I doing in just MLB" is one tap: the record, profit and ROI narrow to that
-   sport, and so does the bet list under them. A parlay that mixes sports
+   sport, and so does the bet list under them. A parlay that mixes leagues
    counts under Mixed (and All), so the tabs' profits add up to All's; the
    money is the whole account either way.
    **Tap a name on the leaderboard** to see that player's bets: what's still

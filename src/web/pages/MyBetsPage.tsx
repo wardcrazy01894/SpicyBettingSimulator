@@ -1,6 +1,6 @@
 /**
  * Open / Settled tabs, grouped by (league, football week) and labelled with local
- * dates, with an All / NFL / NCAAF / MLB switch that narrows BOTH the list and
+ * dates, with an All / NFL / NCAAF / MLB / … / Mixed switch that narrows BOTH the list and
  * the stats strip above it ("stats by sport", 2026-10-11).
  *
  * The strip is `GET /api/bankroll?league=` — record, profit, ROI and settled

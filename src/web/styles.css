@@ -337,6 +337,15 @@ button:disabled {
   border: 1px solid var(--border);
 }
 
+/* A row too wide for its container WRAPS: the sport switch is seven buttons
+   (All, five leagues, Mixed), wider than a phone, and `body` hides horizontal
+   overflow, so an unwrapped row would put its last buttons out of reach.
+   `.tabs` scrolls instead (the tabs block below). */
+.segmented {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
 .segment,
 .tab {
   border: 1px solid transparent;
@@ -726,7 +735,7 @@ abbr.help {
   margin: 0;
 }
 
-/* "A parlay that mixes sports counts under All only" under a sport's figures. */
+/* "A parlay that mixes leagues counts under Mixed, not here" under a sport's figures. */
 .scope-note {
   font-size: 12px;
   margin: 8px 0 0;

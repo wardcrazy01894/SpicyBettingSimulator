@@ -3152,14 +3152,14 @@ what the slip promised); `payoutCents` is what was actually paid.
 
 ### 11.5 Balances, ledger, leaderboard
 
-| Method | Path                                           | Response                                                                                                                                                                                          |
-| ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/bankroll?league=`                        | `200 {balances: BankrollView[]}` — every balance the caller owns, `main` first. Creates nothing.                                                                                                  |
-| GET    | `/api/ledger?bankrollId=&limit=&cursor=`       | `200 {entries: LedgerEntry[], nextCursor}`. `bankrollId` defaults to the main balance.                                                                                                            |
-| GET    | `/api/leaderboard?league=all\|nfl\|ncaaf\|mlb` | `200 {league, rows: LeaderboardRow[]}`. `league` optional (any league, or `mixed`); `all` / absent is the default. **Enabled, non-deleted accounts only** — see below.                            |
-| GET    | `/api/leaderboard/all-time`                    | `200 {league:'all', rows}` — an ALIAS of the unfiltered board, kept for the shipped client.                                                                                                       |
-| POST   | `/api/bankroll/buyout`                         | `204`. Pays `BUST_BUYOUT_CENTS` from the main balance to remove ONE bust badge; `409 NO_BUST_BADGE` when nothing to buy (§4.5). No body.                                                          |
-| POST   | `/api/bankroll/refill`                         | `204`. Re-funds the caller's OWN busted main balance with `REFILL_DEFAULT_CENTS`: one `deposit_refill` row = one bust badge, memo `SELF_REFILL_MEMO`; `409 NOT_BUSTED` otherwise (§4.5). No body. |
+| Method | Path                                                              | Response                                                                                                                                                                                          |
+| ------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/bankroll?league=`                                           | `200 {balances: BankrollView[]}` — every balance the caller owns, `main` first. Creates nothing.                                                                                                  |
+| GET    | `/api/ledger?bankrollId=&limit=&cursor=`                          | `200 {entries: LedgerEntry[], nextCursor}`. `bankrollId` defaults to the main balance.                                                                                                            |
+| GET    | `/api/leaderboard?league=all\|nfl\|ncaaf\|mlb\|ncaab\|nba\|mixed` | `200 {league, rows: LeaderboardRow[]}`. `league` optional (any league, or `mixed`); `all` / absent is the default. **Enabled, non-deleted accounts only** — see below.                            |
+| GET    | `/api/leaderboard/all-time`                                       | `200 {league:'all', rows}` — an ALIAS of the unfiltered board, kept for the shipped client.                                                                                                       |
+| POST   | `/api/bankroll/buyout`                                            | `204`. Pays `BUST_BUYOUT_CENTS` from the main balance to remove ONE bust badge; `409 NO_BUST_BADGE` when nothing to buy (§4.5). No body.                                                          |
+| POST   | `/api/bankroll/refill`                                            | `204`. Re-funds the caller's OWN busted main balance with `REFILL_DEFAULT_CENTS`: one `deposit_refill` row = one bust badge, memo `SELF_REFILL_MEMO`; `409 NOT_BUSTED` otherwise (§4.5). No body. |
 
 `BankrollView = { id, name, kind ('main'|'custom'), balanceCents,
 pendingStakeCents, equityCents, depositedCents, netCents, bustCount,
@@ -3498,6 +3498,7 @@ are a `map` over a pure grouping helper in `lib/grouping.ts`, and the three
 tab strips (`<BetFilterTabs>`, `<ScopeTabs>`, `<SlipModeToggle>`) collapsed into
 ONE generic `<Segmented<T>>` — `<ScopeTabs>` came back on 2026-10-11 as a thin
 wrapper over it (like `<LeagueTabs>`), because the All / NFL / NCAAF / MLB row
+(All, every league, then Mixed since 2026-12-30; it wraps on a phone)
 is now on three pages and must be the same row on each. The slip's teaser tier picker is the one exception:
 a native `<select>`, because thirteen tiers do not fit a segmented row, with
 each option showing the card price for the slip's current leg count.

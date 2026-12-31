@@ -41,15 +41,15 @@ export function scopeLeague(scope: Scope): BetLeague | undefined {
   return scope === 'all' ? undefined : scope;
 }
 
-/** How a scope reads mid-sentence before "bets": "NFL", "mixed-sport". */
+/** How a scope reads mid-sentence before "bets": "NFL", "mixed-league". */
 function scopeAdjective(scope: BetLeague): string {
-  return scope === 'mixed' ? 'mixed-sport' : BET_LEAGUE_LABEL[scope];
+  return scope === 'mixed' ? 'mixed-league' : BET_LEAGUE_LABEL[scope];
 }
 
-/** The noun for headings: "all sports", the league's label, or "mixed-sport bets". */
+/** The noun for headings: "all sports", the league's label, or "mixed-league bets". */
 export function scopeLabel(scope: Scope): string {
   if (scope === 'all') return 'all sports';
-  return scope === 'mixed' ? 'mixed-sport bets' : BET_LEAGUE_LABEL[scope];
+  return scope === 'mixed' ? 'mixed-league bets' : BET_LEAGUE_LABEL[scope];
 }
 
 /**

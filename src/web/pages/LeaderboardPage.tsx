@@ -40,7 +40,7 @@ export function LeaderboardPage(): ReactElement {
         until it settles, and a bust refill never erases what was lost before it. A badge (💀, then
         🍤, then the photo) is a bust: the player ran out of money and the house refilled it. The
         sport tabs filter each player&rsquo;s record, profit and ROI; the money is the whole account
-        either way, and a parlay that mixes sports counts under Mixed, so the tabs add up to All.
+        either way, and a parlay that mixes leagues counts under Mixed, so the tabs add up to All.
         Profit is what settled bets won minus what they lost. ROI is that profit per dollar wagered
         on decided bets, not the change in your balance &mdash; the same dollars can be bet, won and
         bet again.
