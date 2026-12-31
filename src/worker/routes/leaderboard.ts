@@ -30,8 +30,8 @@ export function leaderboardRoutes(): Hono<AppContext> {
   });
 
   /**
-   * `?league=all|nfl|ncaaf|mlb` — OPTIONAL, and it narrows `record`, `roi` and
-   * `profitCents` only.
+   * `?league=all|nfl|ncaaf|mlb|ncaab|nba|mixed` — OPTIONAL, and it narrows
+   * `record`, `roi` and `profitCents` only. `mixed` is the cross-league bets.
    * The money columns are always the whole account, so the default view needs no
    * parameters and never 400s for want of one (which the M5 version did, from a
    * `currentSeasonFor` that could legitimately be null).
@@ -52,8 +52,8 @@ export function leaderboardRoutes(): Hono<AppContext> {
 
 function readScope(raw: string | undefined): LeaderboardFilter['league'] {
   if (raw === undefined || raw === '' || raw === 'all') return 'all';
-  if (isLeague(raw)) return raw;
-  throw new AppError('VALIDATION', `league must be ${listWithOr(['all', ...LEAGUES])}`, {
+  if (raw === 'mixed' || isLeague(raw)) return raw;
+  throw new AppError('VALIDATION', `league must be ${listWithOr(['all', ...LEAGUES, 'mixed'])}`, {
     field: 'league',
   });
 }

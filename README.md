@@ -87,10 +87,11 @@ a badge goes beside your name — 💀 the first time, 🍤 the second, a photo 
    account page has the full ledger, every cent of it, and the leaderboard
    ranks everyone by **net profit**: equity (balance plus whatever is still
    riding) minus what the house has put in. My Bets, the leaderboard and
-   every player's page have an **All / NFL / NCAAF / MLB / NCAAB / NBA** switch, so "how am
+   every player's page have an **All / NFL / NCAAF / MLB / NCAAB / NBA / Mixed** switch, so "how am
    I doing in just MLB" is one tap: the record, profit and ROI narrow to that
    sport, and so does the bet list under them. A parlay that mixes sports
-   counts under All only; the money is the whole account either way.
+   counts under Mixed (and All), so the tabs' profits add up to All's; the
+   money is the whole account either way.
    **Tap a name on the leaderboard** to see that player's bets: what's still
    open and how each leg is going, and everything that's settled, with what it
    won or lost. Everyone's history is open to everyone; it's a friend group,

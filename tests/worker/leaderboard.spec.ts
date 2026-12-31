@@ -13,6 +13,7 @@ import {
   REFILL_DEFAULT_CENTS,
   SELF_REFILL_MEMO,
 } from '../../src/shared/constants.js';
+import { LEAGUES } from '../../src/shared/types.js';
 import { buildApp } from '../../src/worker/index.js';
 import { summariseSettled } from '../../src/worker/bankroll.js';
 import { applyStat, emptyAccumulator } from '../../src/worker/leaderboard.js';
@@ -550,6 +551,61 @@ describe('GET /api/leaderboard', () => {
     expect(allRow?.record).toEqual({ won: 1, lost: 1, push: 0, void: 0 });
     // Profit is the settled P&L in cents, under the same filter as the record.
     expect(allRow?.profitCents).toBe(2000 - 50_000);
+  });
+
+  it('?league=mixed is the cross-league bets, so the tabs sum to All', async () => {
+    const alex = await register();
+    const { season } = scope();
+    await seedSettledBet(env.DB, {
+      id: `sum-nfl-${String(season)}`,
+      userId: alex.id,
+      league: 'nfl',
+      season,
+      status: 'won',
+      stakeCents: 1000,
+      payoutCents: 3000,
+    });
+    await seedSettledBet(env.DB, {
+      id: `sum-mix-${String(season)}`,
+      userId: alex.id,
+      league: 'mixed',
+      season,
+      status: 'lost',
+      stakeCents: 4000,
+      payoutCents: 0,
+    });
+    const rowFor = async (league: string): Promise<LeaderboardResponse['rows'][number]> => {
+      const res = await get(`/api/leaderboard?league=${league}`, alex.cookie);
+      expect(res.status, await res.clone().text()).toBe(200);
+      const body = await res.json<LeaderboardResponse>();
+      expect(body.league).toBe(league);
+      const row = body.rows.find((r) => r.username === alex.name);
+      if (row === undefined) throw new Error(`no row under ${league}`);
+      return row;
+    };
+
+    const mixed = await rowFor('mixed');
+    expect(mixed.record).toEqual({ won: 0, lost: 1, push: 0, void: 0 });
+    expect(mixed.profitCents).toBe(-4000);
+    expect(mixed.roi).toBe(-1);
+
+    const all = await rowFor('all');
+    // The money is the whole account under Mixed too.
+    expect(mixed.balanceCents).toBe(all.balanceCents);
+    expect(mixed.netCents).toBe(all.netCents);
+
+    // Every bet has exactly one `bets.league`, so the tabs partition All.
+    let sum = 0;
+    for (const league of [...LEAGUES, 'mixed']) sum += (await rowFor(league)).profitCents;
+    expect(sum).toBe(all.profitCents);
+    expect(all.profitCents).toBe(2000 - 4000);
+  });
+
+  it('an unknown ?league= is a 400', async () => {
+    const alex = await register();
+    const res = await get('/api/leaderboard?league=cricket', alex.cookie);
+    expect(res.status).toBe(400);
+    expect(await errorCode(res)).toBe('VALIDATION');
   });
 
   it('a ?season= a stale client still sends is IGNORED, not a 400', async () => {

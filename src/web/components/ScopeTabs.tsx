@@ -1,5 +1,5 @@
 /**
- * The All / NFL / NCAAF / MLB switch — a thin wrapper over `<Segmented>`, like
+ * The All / NFL / NCAAF / MLB / … / Mixed switch — a thin wrapper over `<Segmented>`, like
  * `<LeagueTabs>`, so My Bets, a player's page and the leaderboard offer the
  * same row in the same order (`scopeOptions`, lib/scope.ts). The leagues come
  * from `/api/config`, so a league the server does not run is never offered.

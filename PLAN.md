@@ -3156,7 +3156,7 @@ what the slip promised); `payoutCents` is what was actually paid.
 | ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/api/bankroll?league=`                        | `200 {balances: BankrollView[]}` — every balance the caller owns, `main` first. Creates nothing.                                                                                                  |
 | GET    | `/api/ledger?bankrollId=&limit=&cursor=`       | `200 {entries: LedgerEntry[], nextCursor}`. `bankrollId` defaults to the main balance.                                                                                                            |
-| GET    | `/api/leaderboard?league=all\|nfl\|ncaaf\|mlb` | `200 {league, rows: LeaderboardRow[]}`. `league` optional; `all` / absent is the default. **Enabled, non-deleted accounts only** — see below.                                                     |
+| GET    | `/api/leaderboard?league=all\|nfl\|ncaaf\|mlb` | `200 {league, rows: LeaderboardRow[]}`. `league` optional (any league, or `mixed`); `all` / absent is the default. **Enabled, non-deleted accounts only** — see below.                            |
 | GET    | `/api/leaderboard/all-time`                    | `200 {league:'all', rows}` — an ALIAS of the unfiltered board, kept for the shipped client.                                                                                                       |
 | POST   | `/api/bankroll/buyout`                         | `204`. Pays `BUST_BUYOUT_CENTS` from the main balance to remove ONE bust badge; `409 NO_BUST_BADGE` when nothing to buy (§4.5). No body.                                                          |
 | POST   | `/api/bankroll/refill`                         | `204`. Re-funds the caller's OWN busted main balance with `REFILL_DEFAULT_CENTS`: one `deposit_refill` row = one bust badge, memo `SELF_REFILL_MEMO`; `409 NOT_BUSTED` otherwise (§4.5). No body. |
@@ -3212,8 +3212,8 @@ best at college football", which is a question about W-L, settled profit and ROI
 is a statistic over bets, not a balance, which is why it can be narrowed when
 the balance cannot.
 
-**Stats by sport in the UI (2026-10-11).** The same All / NFL / NCAAF / MLB
-switch (`<ScopeTabs>`, `lib/scope.ts`) sits on My Bets, on a player's page and
+**Stats by sport in the UI (2026-10-11).** The same All / NFL / NCAAF / MLB /
+… / Mixed switch (`<ScopeTabs>`, `lib/scope.ts`) sits on My Bets, on a player's page and
 on the leaderboard. On My Bets and a player's page it drives BOTH the list
 (`GET /api/bets?league=` / `GET /api/users/:id/bets?league=`) and the stats
 strip (`GET /api/bankroll?league=` / the leaderboard row under the same
@@ -3226,6 +3226,13 @@ and points at My Bets for the per-sport view.
 under `all` and under neither single league. A mixed bet is not an NFL bet, and
 splitting one across both records would double-count its stake in the ROI
 denominator. The same rule governs `GET /api/bets?league=`.
+
+**The Mixed tab (2026-12-30).** `?league=mixed` is accepted by the leaderboard
+as it already was by `/api/bankroll` and the bet lists, and the switch ends in
+a Mixed tab (offered when the server runs more than one league). Every bet has
+exactly one `bets.league`, so the tabs PARTITION the bets: the per-tab record
+and `profitCents` over every league plus Mixed add up to All's. Before this a
+player's sport tabs summed to less (or more) than All with no way to see why.
 
 **THERE IS NO `?season=` ANYWHERE IN THE PUBLIC API** (decided 2026-09-14, §19
 Q5). The product has no concept of a season: balances never roll over, so "the

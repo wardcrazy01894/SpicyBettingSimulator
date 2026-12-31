@@ -8,10 +8,20 @@ describe('scopeOptions', () => {
       { value: 'nfl', label: 'NFL' },
       { value: 'ncaaf', label: 'NCAAF' },
       { value: 'mlb', label: 'MLB' },
+      { value: 'mixed', label: 'Mixed' },
     ]);
   });
 
-  it('a league the server does not list is not offered', () => {
+  it('a league the server does not list is not offered; Mixed closes the row', () => {
+    expect(scopeOptions(['nfl', 'nba']).map((o) => o.value)).toEqual([
+      'all',
+      'nfl',
+      'nba',
+      'mixed',
+    ]);
+  });
+
+  it('Mixed is not offered with one league: nothing can be mixed', () => {
     expect(scopeOptions(['nfl']).map((o) => o.value)).toEqual(['all', 'nfl']);
   });
 });
@@ -20,6 +30,7 @@ describe('scopeLeague', () => {
   it('is the ?league= value: absent for All, the league otherwise', () => {
     expect(scopeLeague('all')).toBeUndefined();
     expect(scopeLeague('mlb')).toBe('mlb');
+    expect(scopeLeague('mixed')).toBe('mixed');
   });
 });
 
@@ -27,6 +38,7 @@ describe('scopeLabel', () => {
   it('names the sport, or "all sports"', () => {
     expect(scopeLabel('all')).toBe('all sports');
     expect(scopeLabel('ncaaf')).toBe('NCAAF');
+    expect(scopeLabel('mixed')).toBe('mixed-sport bets');
   });
 });
 
@@ -36,6 +48,8 @@ describe('betsEmptyTitle', () => {
     expect(betsEmptyTitle('open', 'nfl', null)).toBe('No open NFL bets.');
     expect(betsEmptyTitle('settled', 'all', null)).toBe('Nothing settled yet.');
     expect(betsEmptyTitle('settled', 'mlb', null)).toBe('No settled MLB bets yet.');
+    expect(betsEmptyTitle('open', 'mixed', null)).toBe('No open mixed-sport bets.');
+    expect(betsEmptyTitle('settled', 'mixed', null)).toBe('No settled mixed-sport bets yet.');
   });
 
   it("a player's page says whose bets are missing", () => {
@@ -43,5 +57,6 @@ describe('betsEmptyTitle', () => {
     expect(betsEmptyTitle('open', 'ncaaf', 'Tyler')).toBe('Tyler has no open NCAAF bets.');
     expect(betsEmptyTitle('settled', 'all', 'Tyler')).toBe('Tyler has nothing settled yet.');
     expect(betsEmptyTitle('settled', 'nfl', 'Tyler')).toBe('Tyler has no settled NFL bets yet.');
+    expect(betsEmptyTitle('open', 'mixed', 'Tyler')).toBe('Tyler has no open mixed-sport bets.');
   });
 });

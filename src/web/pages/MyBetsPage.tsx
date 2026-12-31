@@ -6,7 +6,7 @@
  * The strip is `GET /api/bankroll?league=` — record, profit, ROI and settled
  * count over exactly the bets the list below shows, so the two can never
  * disagree about what "my MLB bets" means (PLAN.md §11.5). A parlay that mixes
- * sports is `'mixed'` and lives under All only; `<ScopeNote>` says so.
+ * sports is `'mixed'` and lives under All and Mixed; `<ScopeNote>` says so.
  *
  * The "Week N" half of PLAN.md §12.3's label is NOT rendered: the frozen wire
  * contract carries no `week` on `BetView`/`BetLegView`. See `groupBetsByWeek`
