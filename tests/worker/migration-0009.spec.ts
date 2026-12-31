@@ -56,6 +56,7 @@ const TRIGGERS = [
 const INDEXES = [
   'idx_bet_legs_bet',
   'idx_bet_legs_game',
+  'idx_bet_legs_ungraded',
   'idx_bets_bankroll',
   'idx_bets_pending',
   'idx_bets_user',
@@ -135,6 +136,12 @@ async function rerun(...prefixes: string[]): Promise<void> {
   // 0014 (a bet_legs-only rebuild, PLAN.md §5.2d) is what puts them back. A
   // chain that deliberately stops short of 0013 stops short of 0014 as well.
   if (prefixes.includes('0013_')) queries.push(...migration('0014_'));
+  // Every bet_legs rebuild drops 0015's partial index with the table
+  // (PLAN.md §8.6b), so a chain that contains one puts that index back. 0015's
+  // two job_runs indexes are untouched and are not re-run.
+  if (prefixes.some((p) => ['0005_', '0008_', '0009_', '0010_', '0013_', '0014_'].includes(p))) {
+    queries.push(...migration('0015_').filter((q) => q.includes('idx_bet_legs_ungraded')));
+  }
   await env.DB.batch(queries.map((q) => env.DB.prepare(q)));
 }
 

@@ -362,6 +362,13 @@ the one failure mode the whole checklist has.
      `(bet_id, game_id, market, side)` and `bet_legs_bi_middle_teaser_only`
      is added — teaser middles, rule 8f and PLAN.md §5.2d. Every spec that
      re-runs an older rebuild composes FORWARD through 0014.
+     `0015_read_budget_indexes.sql` (2026-12-31) is three `CREATE INDEX` for
+     the D1 READ budget (PLAN.md §8.6b): `idx_job_runs_running`,
+     `idx_job_runs_started`, `idx_bet_legs_ungraded`. No rebuild. **Any later
+     rebuild of `bet_legs` must recreate `idx_bet_legs_ungraded`** (a dropped
+     table takes its indexes along), so those specs also re-run that one
+     statement of 0015. New SQL on a cron gets an `EXPLAIN QUERY PLAN` first:
+     D1 bills rows SCANNED, and the 5M/day allowance is account-wide.
      `0009_mlb_league.sql` (M12a, written from PLAN.md §23.3 verbatim, in the
      same PR as the code that writes `'mlb'` rows) is a children-first rebuild
      of `games`, `game_lines`, `bets`, `bet_legs`, `ledger` and

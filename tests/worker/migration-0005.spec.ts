@@ -89,6 +89,9 @@ function rebuildStatements(): readonly string[] {
     ...pick('0013_'),
     // 0014 rebuilds bet_legs once more (teaser middles, PLAN.md §5.2d).
     ...pick('0014_'),
+    // Dropping bet_legs drops 0015's partial index with it (PLAN.md §8.6b);
+    // 0015's two job_runs indexes are untouched and are not re-run.
+    ...pick('0015_').filter((q) => q.includes('idx_bet_legs_ungraded')),
   ];
 }
 

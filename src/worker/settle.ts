@@ -275,10 +275,19 @@ export const EARLY_LOSS_SCAN_LIMIT = 50;
 /**
  * §7.1b's leg follow-up: legs of SETTLED bets (won/lost/push/void — never a
  * cancelled one, whose legs stay NULL forever) that are still ungraded (an early
- * loss left them open) and whose game has since finished. Driven from
- * `idx_games_status` over a recent kickoff window so the scan stays small as
- * history grows; a leg whose game finished outside the window keeps its `NULL`
+ * loss left them open) and whose game has since finished, inside a recent
+ * kickoff window; a leg whose game finished outside the window keeps its `NULL`
  * (display only — the bet's money settled long ago).
+ *
+ * DRIVEN FROM THE LEGS, and `CROSS JOIN` is what says so (in SQLite it is an
+ * inner join whose table order the planner may not swap). The outer loop is
+ * `idx_bet_legs_ungraded` (migration 0015), a partial index of the legs with no
+ * result: open bets' legs, the ones this pass is after, and a cancelled bet's
+ * legs. Each is two primary-key probes. Until 0015 the outer loop was
+ * `idx_games_status` over the window, which visited every game that finished in
+ * the last 14 days — about a thousand in basketball season, on all 480 settle
+ * runs a day, to find none (PLAN.md §8.6b). Same WHERE, same rows; pinned by
+ * `tests/worker/read-budget.spec.ts`.
  *
  * Same column list as §7.2 so one row mapper serves both.
  */
@@ -288,8 +297,8 @@ SELECT l.bet_id, l.leg_index, l.game_id, l.league, l.market, l.side, l.line_tent
        l.kickoff_at_snapshot, l.home_abbr, l.away_abbr,
        g.status AS g_status, g.home_score AS g_home_score, g.away_score AS g_away_score,
        g.period AS g_period
-  FROM games g
-  JOIN bet_legs l ON l.game_id = g.id
+  FROM bet_legs l
+ CROSS JOIN games g ON g.id = l.game_id
   JOIN bets b ON b.id = l.bet_id
  WHERE g.status IN ('final','canceled')
    AND g.kickoff_at > ?1
