@@ -7,7 +7,7 @@
  *
  * `scope` only changes the explanatory note: under a single sport, the one
  * thing a reader can be surprised by is a cross-sport parlay that is in
- * neither sport's figures.
+ * neither sport's figures — it is under Mixed.
  */
 import type { ReactElement } from 'react';
 
@@ -66,12 +66,15 @@ export function RecordStats(props: { readonly stats: RecordStatsView }): ReactEl
   );
 }
 
-/** Shown under a single sport's figures; nothing under All. */
+/** Shown under a single sport's figures and under Mixed; nothing under All. */
 export function ScopeNote(props: { readonly scope: Scope }): ReactElement | null {
   if (props.scope === 'all') return null;
   return (
     <p className="muted scope-note">
-      A parlay that mixes sports counts under All only. The money is the whole account either way.
+      {props.scope === 'mixed'
+        ? 'Parlays and teasers whose legs span more than one league.'
+        : 'A parlay that mixes leagues counts under Mixed, not here.'}{' '}
+      The money is the whole account either way.
     </p>
   );
 }

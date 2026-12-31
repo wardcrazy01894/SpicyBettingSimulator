@@ -38,7 +38,7 @@
  *                     record (the money columns above never are)
  *   RANKED BY netCents DESC, then roi DESC, then username ASC
  *
- * THE FILTER IS `?league=all|nfl|ncaaf|mlb` AND NARROWS `record`, `roi` AND
+ * THE FILTER IS `?league=all|nfl|ncaaf|mlb|ncaab|nba|mixed` AND NARROWS `record`, `roi` AND
  * `profitCents` ONLY
  * (M5b). Money is account-level now — there is one pot, not one per league per
  * season — so "NFL balance" is not a quantity that exists anywhere in the
@@ -54,7 +54,9 @@
  * `league` matches `bets.league` exactly, so a cross-league (`'mixed'`) bet
  * counts under `all` and under neither single league. A mixed bet is not an NFL
  * bet; splitting one across two records would double-count its stake in the ROI
- * denominator.
+ * denominator. `?league=mixed` is those bets on their own (2026-12-30), which
+ * is what makes the filters a PARTITION: Σ profitCents over every league plus
+ * `mixed` equals `all`'s.
  *
  * WHO IS ON THE BOARD: enabled, non-deleted accounts only (`users.is_disabled = 0
  * AND users.deleted_at IS NULL`). The board is the scoreboard of people who are
@@ -68,7 +70,7 @@
  */
 
 import type { BettingRecord, LeaderboardResponse, LeaderboardRow } from '../shared/api-types.js';
-import type { League } from '../shared/types.js';
+import type { BetLeague } from '../shared/types.js';
 import type { Env } from './env.js';
 import {
   DEPOSIT_SUMS_COLUMNS,
@@ -203,8 +205,11 @@ function rank(
 }
 
 export interface LeaderboardFilter {
-  /** `'all'` means "every bet"; a league narrows `record`/`roi`/`profitCents` only. */
-  readonly league: League | 'all';
+  /**
+   * `'all'` means "every bet"; a league, or `'mixed'` for the cross-league
+   * bets, narrows `record`/`roi`/`profitCents` only.
+   */
+  readonly league: BetLeague | 'all';
 }
 
 /**

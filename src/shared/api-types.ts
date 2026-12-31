@@ -581,7 +581,8 @@ export interface LeaderboardRow {
  * ingestion and the board's week default.
  */
 export interface LeaderboardResponse {
-  readonly league: League | 'all';
+  /** The filter echoed back; `'mixed'` is the cross-league bets (2026-12-30). */
+  readonly league: BetLeague | 'all';
   /** Ranked by netCents desc, then roi desc, then username. PLAN.md §11.5. */
   readonly rows: readonly LeaderboardRow[];
 }

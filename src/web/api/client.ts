@@ -365,8 +365,8 @@ export function getLedger(params: LedgerQuery = {}): Promise<LedgerResponse> {
   return apiGet<LedgerResponse>(`/api/ledger${query({ ...params })}`);
 }
 
-/** `league: 'all'` is the default board; a league narrows record/profit/ROI only. */
-export function getLeaderboard(league: League | 'all'): Promise<LeaderboardResponse> {
+/** `league: 'all'` is the default board; a league (or `'mixed'`) narrows record/profit/ROI only. */
+export function getLeaderboard(league: BetLeague | 'all'): Promise<LeaderboardResponse> {
   return apiGet<LeaderboardResponse>(`/api/leaderboard${query({ league })}`);
 }
 
