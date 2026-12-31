@@ -177,6 +177,35 @@ function carriedStats(err: unknown): Readonly<Record<string, unknown>> | null {
 }
 
 /**
+ * THE REAPER's one statement (PLAN.md §24.4): `?1` = the error text, `?2` = the
+ * job, `?3` = the cutoff. Exported so `tests/worker/read-budget.spec.ts` can pin
+ * its plan: it runs at the top of EVERY job run (~960 a day), and on
+ * `idx_job_runs_recent (job, started_at)` it walked every row the job had older
+ * than the cutoff — its whole history, 600 to 1,080 rows — to find, normally,
+ * none. `idx_job_runs_running` (migration 0015) is a partial index holding ONLY
+ * `running` rows, so the same statement now reads the zero or one row it is
+ * about to change. The `status = 'running'` term must stay a literal: SQLite
+ * uses a partial index only when the query's WHERE implies the index's.
+ */
+export const REAP_KILLED_RUNS_SQL = `
+UPDATE job_runs SET status = 'error', error = ?1, finished_at = started_at
+ WHERE job = ?2 AND status = 'running' AND started_at < ?3`;
+
+/**
+ * `dayRowsWritten`'s statement, `?` = the start of the window. Exported for the
+ * same plan test. With no index on `started_at` alone it scanned ALL of
+ * `job_runs` (1,200 to 2,160 rows between two nightly prunes);
+ * `idx_job_runs_started` (migration 0015) makes it a range read of the runs
+ * inside the window (≈ 960).
+ */
+export const DAY_ROWS_WRITTEN_SQL = `
+SELECT COALESCE(SUM(
+         CASE WHEN json_valid(stats) THEN json_extract(stats, '$.rowsWritten') END
+       ), 0) AS n
+  FROM job_runs
+ WHERE started_at >= ?`;
+
+/**
  * Acquire the lease, write a `job_runs` row, run `body`, finalize the row.
  * Always resolves — an error inside `body` OR in any of the three `job_runs`
  * writes is recorded/logged, never rethrown, so one bad job (or a D1 hiccup
@@ -229,10 +258,7 @@ export async function withJobRun(
   // reaping it would fire a false "killed" alert. Writes zero rows normally.
   let reaped = 0;
   try {
-    const res = await env.DB.prepare(
-      `UPDATE job_runs SET status = 'error', error = ?1, finished_at = started_at
-        WHERE job = ?2 AND status = 'running' AND started_at < ?3`,
-    )
+    const res = await env.DB.prepare(REAP_KILLED_RUNS_SQL)
       .bind(REAPED_ERROR, job, now - JOB_REAP_AFTER_MS)
       .run();
     const changes = (res.meta as { changes?: unknown }).changes;
@@ -306,8 +332,8 @@ export async function withJobRun(
   // holds the lease, and nothing below can change `finished.status`
   // (PLAN.md §24.6b). `evaluateAlerts` never throws; the guard here covers the
   // two reads that feed it.
-  // `d1-rows-near-cap` reads the rolling 24 h sum (a scan of ~1,200 job_runs
-  // rows), so since M13b it is read on DISCOVERY-FIRST refresh ticks (every
+  // `d1-rows-near-cap` reads the rolling 24 h sum (the ≈ 960 job_runs rows in
+  // the window, PLAN.md §8.6b), so since M13b it is read on DISCOVERY-FIRST refresh ticks (every
   // 15 minutes, 96 a day — the old refresh rate) and by maintenance, not on
   // all 480 refresh ticks (PLAN.md §24.6b).
   let dayRows: number | null = null;
@@ -438,13 +464,7 @@ const ROWS_WRITTEN_WINDOW_MS = 24 * 60 * 60 * 1000;
  * the same clause, and `SUM` ignores the NULLs either way.
  */
 export async function dayRowsWritten(env: Env, now: EpochMs): Promise<number> {
-  const row = await env.DB.prepare(
-    `SELECT COALESCE(SUM(
-              CASE WHEN json_valid(stats) THEN json_extract(stats, '$.rowsWritten') END
-            ), 0) AS n
-       FROM job_runs
-      WHERE started_at >= ?`,
-  )
+  const row = await env.DB.prepare(DAY_ROWS_WRITTEN_SQL)
     .bind(now - ROWS_WRITTEN_WINDOW_MS)
     .first<{ n: number }>();
   return typeof row?.n === 'number' ? row.n : 0;

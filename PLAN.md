@@ -52,7 +52,7 @@ drive real architectural decisions.
 | Wall-clock duration                          | unlimited for HTTP while client connected; 15 min for cron                                                                | I/O waits are free; only CPU counts.                                                                                                                                                                                                                                                           |
 | External subrequests / invocation            | 50                                                                                                                        | We make ≤ 2 ESPN calls per cron run. Non-issue.                                                                                                                                                                                                                                                |
 | Subrequests to CF services (D1) / invocation | 1000 (raised 2026-02-11); the D1 docs page still says **50**                                                              | **We budget ≤ 40 D1 statements per invocation** and treat the 50 figure as binding until Spike S2 measures it. `batch()` is the tool.                                                                                                                                                          |
-| D1 rows read                                 | 5,000,000 / day                                                                                                           | Plenty; see write budget in §8.6.                                                                                                                                                                                                                                                              |
+| D1 rows read                                 | 5,000,000 / day                                                                                                           | Shared by every database on the account; scans count. Budget: §8.6b.                                                                                                                                                                                                                           |
 | D1 rows written                              | 100,000 / day                                                                                                             | **Hard-enforced since 2026-09-01**: past the cap D1 returns errors, which blocks bet placement and settlement — not just the board. Budget + the three levers that keep us under it: §8.6.                                                                                                     |
 | D1 storage                                   | 500 MB                                                                                                                    | ~1 season of both leagues ≈ a few MB.                                                                                                                                                                                                                                                          |
 | D1 bound params / statement                  | 100                                                                                                                       | 25-leg parlay insert must stay under this — it does (41).                                                                                                                                                                                                                                      |
@@ -1560,7 +1560,8 @@ the bet read `lost`, count on the leaderboard, and leave the open-bets list.
 2. **Leg follow-up.** The legs an early loss left open keep `result = NULL`.
    Every run then reads up to `LEG_FOLLOW_UP_LIMIT` (40) ungraded legs of
    SETTLED bets (`won`/`lost`/`push`/`void`, never `cancelled`) whose game is now `final`/`canceled` (kickoff within the
-   last 14 days, via `idx_games_status`), grades each with `gradeLeg`, and
+   last 14 days; the read is driven from the ungraded legs via
+   `idx_bet_legs_ungraded`, not from the finished games — §8.6b), grades each with `gradeLeg`, and
    writes `result`/`graded_at` only — guarded on `result IS NULL` and on the bet
    not being pending. No bet row, no ledger, no money. A leg still grading
    `pending` (an unusable score) is retried next run.
@@ -2512,6 +2513,52 @@ assertion that 480 three-minute ticks of the 86-game CFB Saturday write
 **< 13,300** rows (measured 7,922 at M13b, §24.13; it was < 5,000 at 96 refreshes),
 cross-checked against an independent `env.DB.batch` probe, so a change that
 silently defeats a lever fails CI rather than failing on a Saturday in November.
+
+### 8.6b Read budget
+
+D1 bills every row a statement **scans** — a row an index walks past counts,
+whether or not it is returned — against 5,000,000 rows read a day on the free
+plan, and that allowance is **shared by every database on the account**. Past
+it, queries fail until 00:00 UTC. So a scheduled statement that scans a table
+to find nothing is not free just because it returns nothing.
+
+**Measured 2026-12-31** (`npx wrangler d1 insights spicybetting --timePeriod 7d
+--sort-type sum --sort-by reads`): about 13 million rows read in 7 days, ≈ 1.9
+million a day, almost none of it user traffic. Four statements were 11.9
+million of it, and the fix for each changes what is read, never what is
+returned or written:
+
+| Statement                                         | Runs / week | Rows read per run, before                                          | After                                  | How                                                                        |
+| ------------------------------------------------- | ----------- | ------------------------------------------------------------------ | -------------------------------------- | -------------------------------------------------------------------------- |
+| the reaper (§24.4, `REAP_KILLED_RUNS_SQL`)        | 6,866       | 838: every row the job has older than the cutoff, i.e. its history | the job's `running` rows: 0 or 1       | `idx_job_runs_running`, partial on `status = 'running'`                    |
+| the leg follow-up (§7.1b)                         | 3,427       | 1,016: every game that finished in the last 14 days                | the ungraded legs, × 3 at most         | `idx_bet_legs_ungraded`, partial on `result IS NULL`; driven from the legs |
+| `dayRowsWritten` (§8.6, `DAY_ROWS_WRITTEN_SQL`)   | 814         | 1,833: all of `job_runs`                                           | ≈ 960: the runs inside the 24 h window | `idx_job_runs_started`                                                     |
+| `planTargets`' INSERT (§8.2, staggered form only) | 43,142      | 26: the stagger subquery walked every target, for ids that exist   | 1 key probe for an id that exists      | `SELECT … WHERE NOT EXISTS` in place of `VALUES`; no index                 |
+
+That is ≈ 10.8 million of the week's rows, ≈ 1.5 million a day, leaving this
+database at roughly 0.35 million a day. The three indexes are migration 0015;
+`tests/worker/read-budget.spec.ts` pins each plan with `EXPLAIN QUERY PLAN`
+against the real migrations and asserts the measured `meta.rows_read`.
+
+**What the indexes cost in writes** (the 100,000-a-day cap of §8.6; measured
+with `meta.rows_written` on the local D1): a job run's `running` INSERT is 5
+rows where it was 3, its finalize UPDATE is still 1, and a `skipped` run's
+INSERT is 4 where it was 3. At ≈ 960 runs a day that is ≈ 1,920 more rows
+written a day, plus one per bet leg placed. Like the other `job_runs` writes
+these are not in `dayRowsWritten` (§24.13).
+
+**Left alone, on purpose.** The secondary sweep's candidate scan (§21.5; 164
+rows a run, ≈ 164,000 a day) is bounded by the board window, and the three
+small reads of the ~30-row `ingest_targets` table (`readIngestHealth`, the
+parked-target read, the retire DELETE; ≈ 27–55 rows a run, ≈ 80,000 a day
+together) would each need an index on a column the refresh rewrites on every
+target it fetches — more written rows than the read saving is worth. `job_runs`
+is pruned nightly to 600 a job (§7.5), so `dayRowsWritten` cannot go below the
+runs in its window without a stored aggregate.
+
+**The rule for new SQL on a schedule:** run `EXPLAIN QUERY PLAN` on it. A
+`SCAN`, or a `SEARCH` whose range covers most of a table that grows, on a job
+that runs every tick, is 480 times its row count every day.
 
 ## 9. Cron, leases and crash recovery
 
@@ -5057,6 +5104,14 @@ ms`. `console.error` for 5xx, `console.warn` otherwise; never a body, token or
   / `sameGameConflict`; `errors.ts` gains `DB_MESSAGES.middleTeaserOnly`. **No
   error code, route, constant or API field is added or changed**:
   `DUPLICATE_GAME_IN_PARLAY` now covers all three backstops.
+- **`migrations/0015_read_budget_indexes.sql`** — the D1 read budget (§8.6b,
+  2026-12-31). Three `CREATE INDEX` and nothing else: `idx_job_runs_running`
+  (partial, `status = 'running'`), `idx_job_runs_started` and
+  `idx_bet_legs_ungraded` (partial, `result IS NULL`). No rebuild, no row
+  changes, no contract file touched. **A later rebuild of `bet_legs` must
+  recreate `idx_bet_legs_ungraded`** — dropping the table drops it — which is
+  why every spec that re-runs an older rebuild now composes forward through
+  that one statement of 0015.
 - **Alternate spreads** (§5.2e, 2026-11-29) — no migration. Contract files:
   `api-types.ts` gains the optional `PlaceBetLegRequest.altLineTenths` and the
   optional `LineChangedDetails.legs[i].book`, and nothing else; `types.ts`, `errors.ts` and `constants.ts` are untouched (the
@@ -9545,15 +9600,15 @@ live together each get about half of them. The worst day is therefore a
 **February Saturday**: CBB at 155 games with nothing big to share with, plus the
 NBA:
 
-| Stream                                | Arithmetic                                                                                                                 | Rows/day                                        |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| CBB Saturday (ceiling)                | above                                                                                                                      | 26,850                                          |
-| NBA tonight + tomorrow (ceiling)      | above, plus tomorrow's line rows                                                                                           | ≈ 2,800                                         |
-| CBB +1 / +2 targets                   | first inserts 6 × ≤ 155, L3 touches 4 × ≤ 175 (the Thursday before is worse for this line, but has no 155-game live slate) | ≈ 1,600                                         |
-| `ingest_targets` stamps + reschedules | ≈ 480 runs × ~1.5 targets × 4 rows (stamp 2, reschedule 2, both rewriting `idx_ingest_targets_due`)                        | ≈ 2,900                                         |
-| `job_runs` / `job_locks`              | ≈ 960 runs × ~6 (run INSERT 3 incl. PK and `idx_job_runs_recent`, finalize 1, lease 2). ESTIMATED                          | ≈ 5,800                                         |
-| bets / legs / ledger, sessions        | §8.6                                                                                                                       | < 800                                           |
-| **Total**                             |                                                                                                                            | **≈ 40,750 → call it 41–45k, ≈ 45% of the cap** |
+| Stream                                | Arithmetic                                                                                                                     | Rows/day                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| CBB Saturday (ceiling)                | above                                                                                                                          | 26,850                                          |
+| NBA tonight + tomorrow (ceiling)      | above, plus tomorrow's line rows                                                                                               | ≈ 2,800                                         |
+| CBB +1 / +2 targets                   | first inserts 6 × ≤ 155, L3 touches 4 × ≤ 175 (the Thursday before is worse for this line, but has no 155-game live slate)     | ≈ 1,600                                         |
+| `ingest_targets` stamps + reschedules | ≈ 480 runs × ~1.5 targets × 4 rows (stamp 2, reschedule 2, both rewriting `idx_ingest_targets_due`)                            | ≈ 2,900                                         |
+| `job_runs` / `job_locks`              | ≈ 960 runs × ~6 (run INSERT 3 incl. PK and `idx_job_runs_recent`, finalize 1, lease 2). ESTIMATED. +2 a run since 0015 (§8.6b) | ≈ 5,800 (≈ 7,700 since 0015)                    |
+| bets / legs / ledger, sessions        | §8.6                                                                                                                           | < 800                                           |
+| **Total**                             |                                                                                                                                | **≈ 40,750 → call it 41–45k, ≈ 45% of the cap** |
 
 A **November or December Saturday** with CFB, CBB and NFL live comes to about
 the same total: each big slate gets ~half or a third of the ticks (CFB ceiling

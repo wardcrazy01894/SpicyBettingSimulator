@@ -527,6 +527,35 @@ export const RETIRE_PREDICATE = `window_end_at < ?1
                   OR ingest_targets.conference_id IN (g.home_conference_id, g.away_conference_id))
              AND g.status NOT IN ('final', 'canceled'))`;
 
+/**
+ * `planTargets`' INSERT. `?1` id, `?2` league, `?3` key, `?4`/`?5` the window,
+ * `?6` now, `?7` conference id; staggered adds `?8` = the first discovery stamp
+ * and `?9` = one discovery period.
+ *
+ * `SELECT … WHERE NOT EXISTS (this id)` rather than `VALUES (…)`: SQLite
+ * computes a VALUES row BEFORE it looks for the conflict, so every planned
+ * target — about 13 a tick, nearly all of which already exist — ran the stagger
+ * subquery, a walk over the whole target table (26 rows a statement, 1.16
+ * million rows read a week). A SELECT with no FROM tests its WHERE first, so an
+ * existing id now costs the one primary-key probe and the subquery runs only
+ * for a row that is really inserted. `ON CONFLICT(id) DO NOTHING` stays as the
+ * constraint-level statement of the same thing. Pinned by
+ * `tests/worker/read-budget.spec.ts`.
+ */
+export function planTargetInsertSql(stagger: boolean): string {
+  const stamp = stagger
+    ? `MAX(?8,COALESCE((SELECT MAX(next_run_at) FROM ingest_targets
+                            WHERE last_ok_at IS NULL AND consecutive_failures = 0
+                              AND incomplete_attempts = 0 AND next_run_at > ?6), 0) + ?9)`
+    : '?6';
+  return `INSERT INTO ingest_targets
+       (id, league, kind, key, window_start_at, window_end_at, priority,
+        next_run_at, consecutive_failures, games_seen, created_at, updated_at, conference_id)
+     SELECT ?1, ?2, 'date', ?3, ?4, ?5, 100, ${stamp}, 0, 0, ?6, ?6, ?7
+      WHERE NOT EXISTS (SELECT 1 FROM ingest_targets WHERE id = ?1)
+     ON CONFLICT(id) DO NOTHING`;
+}
+
 export async function planTargets(
   env: Env,
   now: EpochMs,
@@ -547,18 +576,7 @@ export async function planTargets(
   const staggerArgs = stagger
     ? [nextDiscoveryTick(tick) - NEW_TARGET_HEAD_START_MS, DISCOVERY_PERIOD_MS]
     : [];
-  const stamp = stagger
-    ? `MAX(?8,COALESCE((SELECT MAX(next_run_at) FROM ingest_targets
-                            WHERE last_ok_at IS NULL AND consecutive_failures = 0
-                              AND incomplete_attempts = 0 AND next_run_at > ?6), 0) + ?9)`
-    : '?6';
-  const insert = env.DB.prepare(
-    `INSERT INTO ingest_targets
-       (id, league, kind, key, window_start_at, window_end_at, priority,
-        next_run_at, consecutive_failures, games_seen, created_at, updated_at, conference_id)
-     VALUES (?1, ?2, 'date', ?3, ?4, ?5, 100, ${stamp}, 0, 0, ?6, ?6, ?7)
-     ON CONFLICT(id) DO NOTHING`,
-  );
+  const insert = env.DB.prepare(planTargetInsertSql(stagger));
   let ncaabFullIds: string[] = [];
   for (const league of LEAGUES) {
     const end = Math.min(boardWindowEnd(league, now), now + INGEST_WINDOW_MS);

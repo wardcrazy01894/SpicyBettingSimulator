@@ -62,17 +62,22 @@ async function placeOverHttp(cookie: string, body: unknown): Promise<string> {
 /**
  * Re-run 0010 COMPOSED FORWARD with 0011, which rebuilds `ledger` once more
  * (the refill/buyout kinds), and 0013, which rebuilds all six tables again to
- * admit basketball, and 0014, which rebuilds `bet_legs` for teaser middles.
+ * admit basketball, and 0014, which rebuilds `bet_legs` for teaser middles,
+ * and 0015's `bet_legs` index, which every such rebuild drops with the table.
  * 0010 alone would put the five-kind CHECK back and
  * every later comparison in this shared database would be against 0010's DDL
  * rather than the live schema — the same reason migration-0009.spec.ts runs
  * 0010 on top of 0009.
  */
 async function rerun0010(): Promise<void> {
-  const queries = ['0010_', '0011_', '0013_', '0014_'].flatMap((prefix) => {
+  const queries = ['0010_', '0011_', '0013_', '0014_', '0015_'].flatMap((prefix) => {
     const m = env.TEST_MIGRATIONS.find((x) => x.name.startsWith(prefix));
     if (m === undefined) throw new Error(`${prefix} not in TEST_MIGRATIONS`);
-    return m.queries;
+    // Of 0015, only the bet_legs index: the rebuilds drop it with the table,
+    // while its two job_runs indexes are untouched (PLAN.md §8.6b).
+    return prefix === '0015_'
+      ? m.queries.filter((q) => q.includes('idx_bet_legs_ungraded'))
+      : m.queries;
   });
   await env.DB.batch(queries.map((q) => env.DB.prepare(q)));
 }

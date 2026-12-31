@@ -81,10 +81,18 @@ async function snapshot(): Promise<Record<string, unknown>> {
   };
 }
 
+/**
+ * 0014's statements, then 0015's `bet_legs` index: dropping the table drops
+ * that partial index with it (PLAN.md §8.6b), so composing forward puts it
+ * back. 0015's two job_runs indexes are untouched and are not re-run.
+ */
 function migration0014(): readonly string[] {
-  const m = env.TEST_MIGRATIONS.find((x) => x.name.startsWith('0014_'));
-  if (m === undefined) throw new Error('0014_ not in TEST_MIGRATIONS');
-  return m.queries;
+  const pick = (prefix: string): readonly string[] => {
+    const m = env.TEST_MIGRATIONS.find((x) => x.name.startsWith(prefix));
+    if (m === undefined) throw new Error(`${prefix} not in TEST_MIGRATIONS`);
+    return m.queries;
+  };
+  return [...pick('0014_'), ...pick('0015_').filter((q) => q.includes('idx_bet_legs_ungraded'))];
 }
 
 async function rerun0014(): Promise<void> {

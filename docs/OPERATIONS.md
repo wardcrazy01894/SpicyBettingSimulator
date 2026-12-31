@@ -121,6 +121,7 @@ Applied migrations, newest last:
 | `0012_ingest_guard.sql`            | Four plain `ADD COLUMN`s on `ingest_targets` (`attempt_started_at`, `incomplete_attempts`, `last_ok_at`, `conference_id`) and the `alerts` table, with no rebuild (PLAN §24.4, §24.6b) — the poison-target guard and the in-app alerts (M13a)             | on merge to `main`, by the Deploy workflow                                                                                                                                                                                                                                       |
 | `0013_basketball_leagues.sql`      | REBUILDS `games`, `game_lines`, `bets`, `bet_legs`, `ledger` and `ingest_targets` (rows copied, each table from its LAST definer, ledger triggers recreated after the copy) so four league CHECKs admit `'ncaab'` and `'nba'` (PLAN §24.9, M13c)          | on merge of M13c, by the Deploy workflow — **GATED**: only on a Tuesday or Wednesday, right after a refresh tick, and only after the write estimate below is under 60,000 rows (PLAN §24.9); above it, stop and ask the owner. Run `npm run db:reconcile -- --remote` afterwards |
 | `0014_bet_legs_teaser_middle.sql`  | REBUILDS `bet_legs` alone (rows copied; `bets` and `ledger` untouched) so `UNIQUE (bet_id, game_id, market)` becomes `UNIQUE (bet_id, game_id, market, side)`, plus the `bet_legs_bi_middle_teaser_only` trigger — teaser middles (PLAN §5.2d)            | on merge to `main`, by the Deploy workflow — it writes about 7 rows per `bet_legs` row, so count the legs first (the row-count query below) and keep it off a Saturday; run `npm run db:reconcile -- --remote` afterwards                                                        |
+| `0015_read_budget_indexes.sql`     | Three `CREATE INDEX` and nothing else: `idx_job_runs_running` (partial), `idx_job_runs_started`, `idx_bet_legs_ungraded` (partial) — the D1 read budget (PLAN §8.6b). No rebuild, no row changes                                                          | on merge to `main`, by the Deploy workflow — a one-off write of about one row per `job_runs` row (≤ ~2,200) to build the indexes; nothing to reconcile                                                                                                                           |
 
 (0003, 0004, 0005 and 0006 were written on parallel branches and numbered by reservation; wrangler
 applies whatever is unapplied by name, so a gap or an out-of-order merge is not an error.)
@@ -538,6 +539,23 @@ login` first — the token is stale.)
   well under `BOARD_MAX_GAMES` (300); if it is not, or the GET's `cpuTime` in `wrangler tail`
   nears the refresh runs' 30 ms, the client moves to one ET day per request (`from` / `to`) — no
   contract change. If anything misbehaves, close the league with its kill-switch key above.
+
+## D1 read budget (PLAN §8.6b)
+
+D1 bills every row a statement SCANS, and the free plan's 5,000,000 rows read a
+day are shared by **every database on the account** — past it, queries fail for
+all of them until 00:00 UTC. To see what this database is reading:
+
+```bash
+npx wrangler d1 insights spicybetting --timePeriod 7d --sort-type sum --sort-by reads --limit 20 --json
+```
+
+(`totalRowsRead`, `numberOfTimesRun`, `avgRowsRead` per statement; read-only.)
+Before migration 0015 (2026-12-31) this database read ≈ 1.9 million rows a day,
+four scheduled statements being ≈ 1.7 million of it; the expected figure after
+is ≈ 0.35 million. If a statement that runs every tick shows an `avgRowsRead`
+in the hundreds, it is scanning: `EXPLAIN QUERY PLAN` it, and pin the fixed plan
+in `tests/worker/read-budget.spec.ts`.
 
 ## Checks
 
