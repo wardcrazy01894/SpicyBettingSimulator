@@ -569,8 +569,16 @@ npx wrangler d1 execute spicybetting --remote --command "SELECT b.status, COUNT(
 ```
 
 `cancelled` rows there are legs cancelled since the last 08:30 UTC run. A
-count that survives a run means the sweep is not running — look at the
-maintenance job on the admin Jobs page.
+`cancelled` count that survives a run means the sweep is not running — look
+at the maintenance job on the admin Jobs page. (`pending` rows, and legs of
+bets already lost early, legitimately stay from run to run.)
+
+**Rolling the worker back past 0016 does not roll the index back.** The older
+follow-up query asks for `result IS NULL` only, which the narrowed index
+cannot serve, so it scans every leg ever placed on each settle run (about 480
+a day) — the same results, at a cost that grows with the table. A short
+rollback is fine. A permanent one needs a new migration that recreates
+`idx_bet_legs_ungraded` as `WHERE result IS NULL`.
 
 ## Checks
 
