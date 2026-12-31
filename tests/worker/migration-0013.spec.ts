@@ -133,6 +133,9 @@ async function rerun(...prefixes: string[]): Promise<void> {
   // two job_runs indexes are untouched and are not re-run.
   if (prefixes.some((p) => ['0005_', '0008_', '0009_', '0010_', '0013_', '0014_'].includes(p))) {
     queries.push(...migration('0015_').filter((q) => q.includes('idx_bet_legs_ungraded')));
+    // The rebuilt bet_legs predates `retired_at`: 0016 (whole) adds the column
+    // back and narrows that index to it (PLAN.md §8.6b).
+    queries.push(...migration('0016_'));
   }
   await env.DB.batch(queries.map((q) => env.DB.prepare(q)));
 }
@@ -1087,8 +1090,16 @@ describe('migration 0013 (basketball league CHECK rebuild) — M13c', () => {
           `${JSON.stringify(Object.fromEntries(REBUILT_TABLES.map((t) => [t, perRow.get(t) ?? 0])))}; ` +
           `measured rows_written ${String(measured)}; estimate ${String(estimate)}`,
       );
-      // Lossless at this size too.
-      expect((await state()).rows).toEqual(before.rows);
+      // Lossless at this size too. 0013 runs ALONE here (it is the file being
+      // measured), and its bet_legs predates 0016's `retired_at`, so that one
+      // column — NULL on every row seeded above — is not in the rebuilt table.
+      expect(before.rows.bet_legs.every((r) => r['retired_at'] === null)).toBe(true);
+      const withoutRetiredAt = before.rows.bet_legs.map((r) => {
+        const copy = { ...r };
+        delete copy['retired_at'];
+        return copy;
+      });
+      expect((await state()).rows).toEqual({ ...before.rows, bet_legs: withoutRetiredAt });
       expect(await balanceDrift()).toBe(0);
       // The formula is what the operator applies to the live counts: it must
       // predict D1's counter (within 1%; the partial idx_bets_pending skips

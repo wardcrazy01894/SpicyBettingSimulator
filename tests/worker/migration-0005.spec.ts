@@ -92,6 +92,9 @@ function rebuildStatements(): readonly string[] {
     // Dropping bet_legs drops 0015's partial index with it (PLAN.md §8.6b);
     // 0015's two job_runs indexes are untouched and are not re-run.
     ...pick('0015_').filter((q) => q.includes('idx_bet_legs_ungraded')),
+    // The rebuilt bet_legs predates `retired_at`: 0016 (whole) adds the column
+    // back and narrows that index to it (PLAN.md §8.6b).
+    ...pick('0016_'),
   ];
 }
 

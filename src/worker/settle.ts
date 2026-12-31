@@ -281,9 +281,14 @@ export const EARLY_LOSS_SCAN_LIMIT = 50;
  *
  * DRIVEN FROM THE LEGS, and `CROSS JOIN` is what says so (in SQLite it is an
  * inner join whose table order the planner may not swap). The outer loop is
- * `idx_bet_legs_ungraded` (migration 0015), a partial index of the legs with no
- * result: open bets' legs, the ones this pass is after, and a cancelled bet's
- * legs. Each is two primary-key probes. Until 0015 the outer loop was
+ * `idx_bet_legs_ungraded` (migration 0015, narrowed by 0016), a partial index
+ * of the legs with no result and no `retired_at`: open bets' legs, the ones
+ * this pass is after, and a dead leg only until the daily maintenance run
+ * retires it (`RETIRE_DEAD_LEGS_SQL` below). `l.retired_at IS NULL` is in the
+ * WHERE because SQLite uses a partial index only when the query implies its
+ * predicate; it removes no row this query would otherwise return, because a
+ * retired leg already fails `b.status IN (…)` or `g.kickoff_at > ?1`.
+ * Each is two primary-key probes. Until 0015 the outer loop was
  * `idx_games_status` over the window, which visited every game that finished in
  * the last 14 days — about a thousand in basketball season, on all 480 settle
  * runs a day, to find none (PLAN.md §8.6b). Same WHERE, same rows; pinned by
@@ -303,6 +308,7 @@ SELECT l.bet_id, l.leg_index, l.game_id, l.league, l.market, l.side, l.line_tent
  WHERE g.status IN ('final','canceled')
    AND g.kickoff_at > ?1
    AND l.result IS NULL
+   AND l.retired_at IS NULL
    AND b.status IN ('won','lost','push','void')
  ORDER BY g.updated_at DESC
  LIMIT ?2`;
@@ -327,6 +333,52 @@ export const LEG_FOLLOW_UP_LIMIT = 40;
  * maintenance (7 days past its original kickoff, §7.5) with a week to spare.
  */
 export const LEG_FOLLOW_UP_WINDOW_MS = 14 * 86_400_000;
+
+/**
+ * The daily retirement of DEAD legs (migration 0016, PLAN.md §8.6b): legs that
+ * keep `result = NULL` for good, which would otherwise sit in
+ * `idx_bet_legs_ungraded` and be read by the follow-up on every settle run for
+ * ever. It writes `retired_at` and nothing else — never `result`, never a bet,
+ * never money — and no read path but the follow-up's index looks at the column.
+ *
+ * A leg is dead when the follow-up above can never return it again:
+ *
+ *   1. its bet is `cancelled`. `cancelled` is terminal (no statement moves a
+ *      bet out of it) and the follow-up takes settled bets only.
+ *   2. its bet is settled, and its game is `canceled` with `kickoff_at <= ?2`
+ *      (?2 = now − `LEG_FOLLOW_UP_WINDOW_MS`, the follow-up's own cutoff, which
+ *      only moves forward). `canceled` is terminal and FREEZES the game row:
+ *      both ingest paths refuse to update a canceled game (`GAME_UPSERT_SQL`'s
+ *      (a'), ingest.ts), so `kickoff_at` cannot come back inside the window.
+ *
+ * Deliberately NOT retired: an ungraded leg of a settled bet on a `final` game
+ * outside the window. The follow-up skips it too, but a final game's
+ * `kickoff_at` is not frozen (the upsert may still re-date a final), so "never
+ * again" is not provable from the row. Such a leg needs a final whose score
+ * stayed unusable for 14 days; the documented remedy is the admin void
+ * (§24.11), which makes the game `canceled` and the leg case 2.
+ *
+ * Driven from the same partial index (`result IS NULL AND retired_at IS NULL`
+ * implies its predicate), so one run reads about three rows per LIVE ungraded
+ * leg, once a day, and is idempotent: a retired leg is no longer in the index.
+ * Missing a leg costs reads until the next run, never correctness — which is
+ * why this is a sweep and not a statement in the cancel batch.
+ *
+ * ?1 now, ?2 the follow-up cutoff.
+ */
+export const RETIRE_DEAD_LEGS_SQL = `
+UPDATE bet_legs SET retired_at = ?1
+ WHERE result IS NULL AND retired_at IS NULL
+   AND (
+     EXISTS (SELECT 1 FROM bets b WHERE b.id = bet_legs.bet_id AND b.status = 'cancelled')
+     OR (
+       EXISTS (SELECT 1 FROM bets b
+                WHERE b.id = bet_legs.bet_id AND b.status IN ('won','lost','push','void'))
+       AND EXISTS (SELECT 1 FROM games g
+                    WHERE g.id = bet_legs.game_id AND g.status = 'canceled'
+                      AND g.kickoff_at <= ?2)
+     )
+   )`;
 
 /**
  * The not-canceled games under the parked bets, for `stats.stuckGames`. The

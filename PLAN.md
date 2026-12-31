@@ -1561,7 +1561,8 @@ the bet read `lost`, count on the leaderboard, and leave the open-bets list.
    Every run then reads up to `LEG_FOLLOW_UP_LIMIT` (40) ungraded legs of
    SETTLED bets (`won`/`lost`/`push`/`void`, never `cancelled`) whose game is now `final`/`canceled` (kickoff within the
    last 14 days; the read is driven from the ungraded legs via
-   `idx_bet_legs_ungraded`, not from the finished games — §8.6b), grades each with `gradeLeg`, and
+   `idx_bet_legs_ungraded`, not from the finished games, and since 0016 that
+   index leaves out the legs maintenance has retired as never-gradable — §8.6b), grades each with `gradeLeg`, and
    writes `result`/`graded_at` only — guarded on `result IS NULL` and on the bet
    not being pending. No bet row, no ledger, no money. A leg still grading
    `pending` (an unusable score) is retried next run.
@@ -1809,6 +1810,12 @@ forever:
 
 Every auto-void writes a `job_runs.stats` entry naming the game id, so it is visible
 in `GET /api/admin/jobs`.
+
+**Last step, since migration 0016: retire dead legs** (`retireDeadLegs`,
+§8.6b). One UPDATE stamps `bet_legs.retired_at` on the ungraded legs that can
+never be graded, which takes them out of the leg follow-up's index. It writes
+no `result`, no bet, no money and deletes nothing; its rows are in the run's
+`rowsWritten` and it adds no key to `job_runs.stats`.
 
 ---
 
@@ -2546,6 +2553,54 @@ rows where it was 3, its finalize UPDATE is still 1, and a `skipped` run's
 INSERT is 4 where it was 3. At ≈ 960 runs a day that is ≈ 1,920 more rows
 written a day, plus one per bet leg placed. Like the other `job_runs` writes
 these are not in `dayRowsWritten` (§24.13).
+
+**Retired legs (migration 0016, 2026-12-31).** `idx_bet_legs_ungraded` held
+every leg with `result IS NULL`, and two kinds of leg keep that for good, so
+each cost the follow-up two or three rows on every one of its ≈ 490 runs a
+day, for ever — a term that only grows:
+
+1. the legs of a **cancelled** bet (no action, never graded). On 2026-12-31
+   that was 88 of the 98 ungraded legs in production; the other 10 belonged to
+   open bets, and none to case 2;
+2. the ungraded legs of a **settled** bet whose game is `canceled` and kicked
+   off before the follow-up's 14-day window.
+
+`bet_legs.retired_at` (epoch ms, NULL = live) marks them and the index is now
+`WHERE result IS NULL AND retired_at IS NULL`; the follow-up names
+`l.retired_at IS NULL` so the planner may still use it. The daily maintenance
+job stamps the column with one UPDATE driven from that same index
+(`RETIRE_DEAD_LEGS_SQL` in settle.ts, `retireDeadLegs` in maintenance.ts,
+§7.5). **It is a marker for this index and nothing else**: `result` and
+`graded_at` are never written for a retired leg, no row is deleted, and no
+response, grade, statistic or schedule reads the column
+(`tests/worker/retired-legs.spec.ts` compares the bet, bankroll, ledger and
+leaderboard responses byte for byte across a sweep).
+
+Why retiring removes no row the follow-up would have returned:
+
+- `cancelled` is terminal — no statement moves a bet out of it — and the
+  follow-up takes settled bets only;
+- `canceled` freezes a game row: both ingest paths refuse to update a canceled
+  game (§8.5), so its `kickoff_at` stays behind a cutoff that only moves
+  forward.
+
+That second argument does not hold for a `final` game (a final may still be
+re-dated by the upsert), so an ungraded leg of a settled bet on a `final` game
+outside the window is **not** retired and stays in the index. It needs a final
+whose score stayed unusable for 14 days; voiding that game (§24.11) makes it
+case 2.
+
+A sweep and not a statement in the cancel batch, on purpose: the money path is
+untouched, a missed leg costs reads for a day and never correctness, and the
+first run after 0016 is the backfill — so the migration changes no row.
+
+Measured on the local D1 at production's shape (98 ungraded legs, 88 of them
+cancelled): the follow-up reads **215 rows a run before the sweep and 22
+after**, ≈ 105,000 → ≈ 11,000 a day at 490 runs, and from then on it no longer
+grows with cancellations. The sweep itself read 382 rows and wrote 88 (one per
+leg; leaving a partial index is not billed as a second row) on its first run
+and reads 31 a day when there is nothing to retire. Ongoing writes: one row
+per leg of a cancelled bet, once.
 
 **Left alone, on purpose.** The secondary sweep's candidate scan (§21.5; 164
 rows a run, ≈ 164,000 a day) is bounded by the board window, and the three
@@ -5112,6 +5167,15 @@ ms`. `console.error` for 5xx, `console.warn` otherwise; never a body, token or
   recreate `idx_bet_legs_ungraded`** — dropping the table drops it — which is
   why every spec that re-runs an older rebuild now composes forward through
   that one statement of 0015.
+- **`migrations/0016_bet_legs_retired_at.sql`** — retired legs (§8.6b,
+  2026-12-31). `ALTER TABLE bet_legs ADD COLUMN retired_at INTEGER` (epoch ms,
+  NULL = live; no rebuild, no row rewritten, no backfill) and
+  `idx_bet_legs_ungraded` dropped and recreated as `WHERE result IS NULL AND
+retired_at IS NULL`. The column is a read-budget marker written only by the
+  maintenance job's `retireDeadLegs`; no contract file is touched and no API
+  field, grade or statistic reads it. **A later rebuild of `bet_legs` must
+  carry `retired_at` across and recreate the index with that predicate**; the
+  specs that re-run an older rebuild compose forward through all of 0016.
 - **Alternate spreads** (§5.2e, 2026-11-29) — no migration. Contract files:
   `api-types.ts` gains the optional `PlaceBetLegRequest.altLineTenths` and the
   optional `LineChangedDetails.legs[i].book`, and nothing else; `types.ts`, `errors.ts` and `constants.ts` are untouched (the

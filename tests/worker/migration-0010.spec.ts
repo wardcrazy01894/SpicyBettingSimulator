@@ -70,7 +70,9 @@ async function placeOverHttp(cookie: string, body: unknown): Promise<string> {
  * 0010 on top of 0009.
  */
 async function rerun0010(): Promise<void> {
-  const queries = ['0010_', '0011_', '0013_', '0014_', '0015_'].flatMap((prefix) => {
+  // 0016 last and whole: the rebuilt bet_legs predates `retired_at`, and 0016
+  // adds the column back and narrows 0015's index to it (PLAN.md §8.6b).
+  const queries = ['0010_', '0011_', '0013_', '0014_', '0015_', '0016_'].flatMap((prefix) => {
     const m = env.TEST_MIGRATIONS.find((x) => x.name.startsWith(prefix));
     if (m === undefined) throw new Error(`${prefix} not in TEST_MIGRATIONS`);
     // Of 0015, only the bet_legs index: the rebuilds drop it with the table,

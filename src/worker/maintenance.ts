@@ -7,7 +7,9 @@
  * auto-voids a game that might simply be a feed hiccup — those are reported in
  * `job_runs.stats.stuck[]` for a human to look at.
  *
- * Nothing here touches `bets`, `ledger` or `bankrolls`. The only way a stake
+ * Nothing here touches `bets`, `ledger` or `bankrolls`, and the one `bet_legs`
+ * column it writes is the `retired_at` marker (`retireDeadLegs`), which no
+ * grade, payout or response reads. The only way a stake
  * comes back is the NEXT settle run grading the leg `void`, through the same
  * single atomic batch every other settlement uses. Keeping the money out of this
  * file is deliberate: a sweep that both cancels a game AND pays a bet would be a
@@ -19,6 +21,7 @@ import { etDateKey } from '../shared/time.js';
 import type { EpochMs, League } from '../shared/types.js';
 import { changesAt, rowsWrittenAt } from './db.js';
 import type { Env } from './env.js';
+import { LEG_FOLLOW_UP_WINDOW_MS, RETIRE_DEAD_LEGS_SQL } from './settle.js';
 
 /**
  * One sweep's two numbers. They are NOT the same number and must not be
@@ -361,6 +364,24 @@ export async function findMlbRescheduled(
   return out;
 }
 
+/**
+ * Stamps `bet_legs.retired_at` on the legs that will never be graded — a
+ * cancelled bet's, and a settled bet's on a game canceled before the leg
+ * follow-up's window — so they leave `idx_bet_legs_ungraded` and the follow-up
+ * stops reading them on every settle run (migration 0016, PLAN.md §8.6b; the
+ * definition of "dead" is on `RETIRE_DEAD_LEGS_SQL`). Writes nothing else.
+ *
+ * Its count is deliberately NOT a `MaintenanceStats` field: `job_runs.stats`
+ * is what the admin Jobs page shows, and this change adds nothing anyone can
+ * see. The rows it writes ARE in `rowsWritten`, which exists to be complete.
+ */
+export async function retireDeadLegs(env: Env, now: EpochMs): Promise<SweepResult> {
+  const res = await env.DB.prepare(RETIRE_DEAD_LEGS_SQL)
+    .bind(now, now - LEG_FOLLOW_UP_WINDOW_MS)
+    .run();
+  return sweepResult(res);
+}
+
 export async function pruneExpiredSessions(env: Env, now: EpochMs): Promise<SweepResult> {
   const res = await env.DB.prepare(`DELETE FROM sessions WHERE expires_at < ?1`).bind(now).run();
   return sweepResult(res);
@@ -436,6 +457,7 @@ export async function runMaintenance(env: Env, now: EpochMs): Promise<Maintenanc
   const sessions = await pruneExpiredSessions(env, now);
   const throttle = await pruneAuthThrottle(env, now);
   const jobRuns = await pruneJobRuns(env, JOB_RUNS_KEPT_PER_JOB);
+  const deadLegs = await retireDeadLegs(env, now);
 
   if (autoVoid.gameIds.length > 0) {
     console.warn('[maintenance] auto-voided games', autoVoid.gameIds.join(', '));
@@ -454,6 +476,10 @@ export async function runMaintenance(env: Env, now: EpochMs): Promise<Maintenanc
     throttleRowsPruned: throttle.count,
     jobRunsPruned: jobRuns.count,
     rowsWritten:
-      autoVoid.rowsWritten + sessions.rowsWritten + throttle.rowsWritten + jobRuns.rowsWritten,
+      autoVoid.rowsWritten +
+      sessions.rowsWritten +
+      throttle.rowsWritten +
+      jobRuns.rowsWritten +
+      deadLegs.rowsWritten,
   };
 }
